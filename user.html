@@ -1165,7 +1165,32 @@ function hwMusicLibraryPost(item){
  return {id:'library:'+item.id,author_kind:'library',audio_url:item.audio_url,
   audio_title:item.title,audio_artist:item.artist,image_url:item.cover_url||'',body:item.description||''};
 }
-function renderFeed(){const tops=cache.posts.filter(x=>!x.parent_id&&visibleLocalePost(x)&&isPublicCastPost(x)&&hwStoryStamp(x)<=hwWorldNow()+1000).sort(hwStorySort);return `<div>${state.user?feedComposer():`<div class="composer" style="align-items:center;justify-content:space-between"><span class="muted">游客可以浏览时间线，登录后发帖与互动。</span><button class="primary" data-action="login">登录</button></div>`}${tops.length?tops.map(x=>postCard(x)).join(''):`<div class="empty"><strong>霍格沃茨还没有公开动态</strong>校园动态尚未发布，请稍后再来看看。</div>`}</div>`;}
+// Render one feed batch at a time to avoid loading hundreds of offscreen photos.
+const hwFeedPaging={shown:24,step:18,observer:null};
+function hwFeedPosts(){return cache.posts.filter(x=>!x.parent_id&&visibleLocalePost(x)&&isPublicCastPost(x)&&hwStoryStamp(x)<=hwWorldNow()+1000).sort(hwStorySort)}
+function hwFeedShowMore(){
+ const marker=$('hw-feed-more');if(!marker||state.view!=='feed')return;
+ const tops=hwFeedPosts(),start=hwFeedPaging.shown,end=Math.min(tops.length,start+hwFeedPaging.step);
+ if(end<=start){hwFeedPaging.observer?.unobserve(marker);marker.remove();return;}
+ marker.insertAdjacentHTML('beforebegin',tops.slice(start,end).map(x=>postCard(x)).join(''));
+ hwFeedPaging.shown=end;
+ if(end>=tops.length){hwFeedPaging.observer?.unobserve(marker);marker.remove();}
+ hwMusicSyncCardButtons();
+ requestAnimationFrame(hwUnreadWatch);
+}
+function hwFeedAttach(){
+ hwFeedPaging.observer?.disconnect();hwFeedPaging.observer=null;
+ const marker=$('hw-feed-more');if(state.view!=='feed'||!marker)return;
+ if(typeof IntersectionObserver==='undefined'){
+  marker.innerHTML='<button class="small-outline" type="button" data-action="feed-more">加载更多动态</button>';
+  return;
+ }
+ hwFeedPaging.observer=new IntersectionObserver(entries=>{
+  if(entries.some(entry=>entry.isIntersecting))hwFeedShowMore();
+ },{rootMargin:'650px 0px'});
+ hwFeedPaging.observer.observe(marker);
+}
+function renderFeed(){const tops=hwFeedPosts();const visible=tops.slice(0,hwFeedPaging.shown);return `<div>${state.user?feedComposer():`<div class="composer" style="align-items:center;justify-content:space-between"><span class="muted">游客可以浏览时间线，登录后发帖与互动。</span><button class="primary" data-action="login">登录</button></div>`}${tops.length?visible.map(x=>postCard(x)).join(''):`<div class="empty"><strong>霍格沃茨还没有公开动态</strong>校园动态尚未发布，请稍后再来看看。</div>`}${tops.length>visible.length?'<div id="hw-feed-more" style="min-height:1px" aria-label="继续加载动态"></div>':''}</div>`;}
 function tree(parent,depth=0,seen=new Set()){if(depth>16)return '';return repliesTo(parent).map(r=>{if(seen.has(r.id))return '';const ns=new Set(seen);ns.add(r.id);return `<div class="threadline" style="margin-left:${Math.min(depth,4)*8+8}px">${postCard(r,{depth})}${tree(r.id,depth+1,ns)}</div>`}).join('')}
 function renderDetail(){const p=postById(state.postId);if(!p)return `<div class="empty">这条帖子尚不存在或已被删除。</div>`;return `${postCard(p)}${state.user?feedComposer(state.replyTo||p.id):`<div class="composer"><span class="muted">登录后可以参与楼中楼回复。</span><button class="primary" data-action="login">登录</button></div>`}${tree(p.id)}`;}
 
@@ -1555,7 +1580,7 @@ function renderPage(){if(state.view==='messages')state.view='feed';document.body
  if(secretEl)secretEl.hidden=!state.bannerVisible;const brandLine=document.querySelector('.brand-line');if(brandLine)brandLine.hidden=state.view==='profile';
  const me=state.myProfile;if(navCurrent)navCurrent.innerHTML=`${avatar(me?.avatar_url,me?.display_name||'游客')}<span class="nav-user-name">${E(me?.display_name||'游客模式')}<br><small>${E(me?'@'+me.handle:'登录后可互动')}</small></span>`;
  if(identity)identity.innerHTML=me?`<h2>欢迎回来</h2><p>${E(me.display_name)} · @${E(me.handle)}</p><div style="display:flex;gap:7px;flex-wrap:wrap"><button class="small-outline" data-action="edit-me">编辑我的资料</button><button class="small-outline" data-action="sign-out">退出登录</button><button class="small-outline account-danger" data-action="delete-account">注销账号</button></div>`:`<h2>欢迎来到霍格沃茨</h2><p>游客直接看剧情，不用注册。要点赞、评论时，编一个游戏账号和密码即可。<br><small>🎮 玩家登录与开发者后台独立，互不退出或覆盖。</small></p><button class="primary" data-action="login">🎮 游戏账号 / 游客</button>`;
- if(content)content.innerHTML=({feed:renderFeed,post:renderDetail,explore:renderExplore,profile:renderProfile,me:renderProfile,bookmarks:renderBookmarks,unread:hwUnreadPage})[state.view]?.()||renderFeed();hwMusicSyncControls();hwChristmasSync();hwClientDmDrawNav();hwWorldClockTick();
+ if(content)content.innerHTML=({feed:renderFeed,post:renderDetail,explore:renderExplore,profile:renderProfile,me:renderProfile,bookmarks:renderBookmarks,unread:hwUnreadPage})[state.view]?.()||renderFeed();hwFeedAttach();hwMusicSyncControls();hwChristmasSync();hwClientDmDrawNav();hwWorldClockTick();
  renderContactsPanel();renderCastSearch();
  const sc=$('chat-scroll');if(sc)sc.scrollTop=sc.scrollHeight;hwUnreadBadge();requestAnimationFrame(hwUnreadWatch);
 }
@@ -1950,7 +1975,7 @@ async function deleteMyAccount(){
 }
 async function handleAction(action,el){const id=el.dataset.id;
  if(action==='start-dm'||action.startsWith('dm-'))return;
- switch(action){case 'mention-choose':hwMentionChoose(el.dataset.kind,id);break;case 'mention-open':await hwOpenMention(id);break;case 'unread-open':hwOpenUnread(id);break;case 'ambient-open':hwAmbientMarkRead(el.dataset.ambientKey);hwUnreadReturn=true;navigate('post',{id});break;case 'login':showAuth();break;case 'sign-out':await H.signOut();toast('已退出');break;case 'delete-account':await deleteMyAccount();break;case 'post':navigate('post',{id});break;case 'music-play':hwMusicPlayPost(id);break;case 'profile':if(el.dataset.kind==='character'&&/^legacy_commenter_/i.test(String(id)))break;navigate('profile',{id,kind:el.dataset.kind});break;case 'like':await toggleLike(id);break;case 'bookmark':await toggleBookmark(id);break;case 'follow':await toggleFollow(id);break;case 'follow-user':await togglePlayerFollow(id);break;case 'reply':if(!needAuth())return;navigate('post',{id,replyTo:id});break;case 'repost':await repost(id);break;case 'delete':await deletePost(id);break;case 'submit-post':await submitPost(el.dataset.parent||'');break;
+ switch(action){case 'feed-more':hwFeedShowMore();break;case 'mention-choose':hwMentionChoose(el.dataset.kind,id);break;case 'mention-open':await hwOpenMention(id);break;case 'unread-open':hwOpenUnread(id);break;case 'ambient-open':hwAmbientMarkRead(el.dataset.ambientKey);hwUnreadReturn=true;navigate('post',{id});break;case 'login':showAuth();break;case 'sign-out':await H.signOut();toast('已退出');break;case 'delete-account':await deleteMyAccount();break;case 'post':navigate('post',{id});break;case 'music-play':hwMusicPlayPost(id);break;case 'profile':if(el.dataset.kind==='character'&&/^legacy_commenter_/i.test(String(id)))break;navigate('profile',{id,kind:el.dataset.kind});break;case 'like':await toggleLike(id);break;case 'bookmark':await toggleBookmark(id);break;case 'follow':await toggleFollow(id);break;case 'follow-user':await togglePlayerFollow(id);break;case 'reply':if(!needAuth())return;navigate('post',{id,replyTo:id});break;case 'repost':await repost(id);break;case 'delete':await deletePost(id);break;case 'submit-post':await submitPost(el.dataset.parent||'');break;
  case 'toggle-dm-contacts':state.showAllDMContacts=!state.showAllDMContacts;renderPage();break;case 'toggle-contacts':state.showAllContacts=!state.showAllContacts;renderContactsPanel();break;case 'profile-tab':state.profileTab=el.dataset.tab||'posts';renderPage();break;case 'edit-me':if(!needAuth())return;navigate('me');state.editingProfile=true;renderPage();break;case 'edit-profile':if(!needAuth())return;state.editingProfile=true;renderPage();break;case 'cancel-profile':state.editingProfile=false;renderPage();break;case 'upload-avatar':$('user-avatar-file').click();break;case 'upload-cover':$('user-cover-file').click();break;
  case 'start-dm':await startConversation(id);break;case 'dm-delete-conversation':await deleteConversation(id);break;case 'dm-select':state.dmConversationId=id;hwClientDmMarkRead(id);renderPage();break;case 'dm-send':await sendMessage();break;case 'dm-recall':await recallMessage(id);break;
  default:break;
