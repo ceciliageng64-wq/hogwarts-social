@@ -72,6 +72,17 @@ body.dark .message-layout .dm-delete-conversation{background:#40141d;color:#ffb4
 .profile-head{padding-bottom:14px}.profile-name{margin-top:11px}
 .post-image{object-fit:contain;background:var(--surface);height:auto}
 @media(max-width:600px){.post-dm-shortcut{padding:5px 7px;font-size:10px}.post .author{gap:4px}.post .author .handle{max-width:100%;overflow:hidden;text-overflow:ellipsis}.profile-avatar-row>div{max-width:64%}.small-outline{white-space:nowrap}}
+
+/* Music-share MP3 cards (also work in browser screenshots). */
+.hw-song-share{margin:11px 0 13px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--surface);max-width:100%;min-width:0}
+.hw-song-head{display:flex;gap:12px;align-items:center;min-width:0}
+.hw-song-cover{width:76px;height:76px;flex:0 0 76px;border-radius:11px;object-fit:cover;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#e6ddfa,#cfecfa);color:#4c648d;font-size:31px}
+.hw-song-info{min-width:0;overflow-wrap:anywhere}
+.hw-song-info small{color:var(--sub);font-size:12px}
+.hw-song-info strong{font-size:16px;line-height:1.4;display:block;color:var(--ink)}
+.hw-song-info .hw-song-artist{display:block;margin-top:2px;color:var(--sub);font-size:13px}
+.hw-song-player{width:100%;max-width:100%;display:block;margin-top:12px;height:42px}
+@media(max-width:600px){.hw-song-share{padding:10px}.hw-song-cover{width:62px;height:62px;flex-basis:62px}.hw-song-head{gap:10px}.hw-song-info strong{font-size:15px}}
 </style>
 
 <style>
@@ -977,11 +988,21 @@ function postActions(post){const liked=ownLike(post.id),saved=ownBookmark(post.i
  <button data-action="bookmark" data-id="${E(post.id)}" class="${saved?'saved':''}" title="${saved?'取消书签':'加入书签'}"><span class="ic">${svg('bookmark')}</span>${formatNum(metricNumber(post.metrics?.bookmarks)+ambient.bookmarks)}</button>
  <button data-action="post" data-id="${E(post.id)}" title="查看帖子"><span class="ic">${svg('view')}</span>${formatNum(metricNumber(post.metrics?.views)+ambient.views)}</button></div>`;
 }
+function musicShareCard(post){
+ const url=String(post.audio_url||'');
+ if(!/^https:\/\//i.test(url))return '';
+ const title=post.audio_title||'未命名歌曲',artist=post.audio_artist||'未知歌手';
+ const cover=post.image_url?'<img class="hw-song-cover" loading="lazy" src="'+E(post.image_url)+'" alt="歌曲封面">':'<span class="hw-song-cover" aria-hidden="true">♫</span>';
+ return '<section class="hw-song-share" aria-label="分享的歌曲">'
+  +'<div class="hw-song-head">'+cover+'<div class="hw-song-info"><small>🎵 分享歌曲</small><strong>'+E(title)+'</strong><span class="hw-song-artist">'+E(artist)+'</span></div></div>'
+  +'<audio class="hw-song-player" controls preload="none" src="'+E(url)+'" aria-label="播放 '+E(title)+'">您的浏览器暂不支持音频播放。</audio></section>';
+}
 function postCard(post,opts={}){const a=authorOf(post),self=state.user&&post.author_kind==='user'&&post.user_id===state.user.id;const quote=post.quote_id&&postById(post.quote_id);const hwUnreadMarker=hwUnreadIsNew(post)?'<span class="hw-unread-dot" aria-label="未浏览"></span>':"";return `<article class="post" data-post-id="${E(post.id)}" data-hw-unread-id="${hwUnreadIsNew(post)?E(post.id):""}" style="${opts.depth?'padding-left:'+(10+Math.min(opts.depth,4)*11)+'px':''}">
  ${authorLink(a)}<div class="post-body"><div class="author"><strong data-action="profile" data-kind="${a.kind}" data-id="${E(a.id)}">${E(a.name)}</strong>${authorBadge(a)}<span class="handle">@${E(a.handle)} · ${E(hwStoryLabel(post))}</span>${hwUnreadMarker}${a.kind==='character'&&!isRandomCommenter(a)?`<button class="post-dm-shortcut" data-action="start-dm" data-id="${E(a.id)}" title="给 ${E(a.name)} 发私信">✉ 私信</button>`:''}</div>
  ${post.parent_id?`<div class="reply-banner">回复给 @${E(authorOf(postById(post.parent_id)||{}).handle||'')}</div>`:''}
  <div class="bodytext" data-action="post" data-id="${E(post.id)}">${mentionLink(post.body)}</div>
- ${post.image_url?`<img class="post-image" loading="lazy" crossorigin="anonymous" src="${E(post.image_url)}" alt="帖子配图" data-action="post" data-id="${E(post.id)}">`:''}
+ ${musicShareCard(post)}
+ ${post.image_url&&!post.audio_url?`<img class="post-image" loading="lazy" crossorigin="anonymous" src="${E(post.image_url)}" alt="帖子配图" data-action="post" data-id="${E(post.id)}">`:''}
  ${quote?`<div class="quoted" data-action="post" data-id="${E(quote.id)}"><small>${E(authorOf(quote).name)} · @${E(authorOf(quote).handle)}</small><div class="bodytext">${mentionLink(quote.body)}</div>${quote.image_url?`<img class="quoted-image" loading="lazy" src="${E(quote.image_url)}" alt="被引用帖配图">`:''}</div>`:(post.metrics?.quote_snapshot?`<div class="quoted"><small><strong>${E(post.metrics.quote_snapshot.author_name||'引用帖子')}</strong> ${post.metrics.quote_snapshot.author_verified?'🔵 ':''}@${E(post.metrics.quote_snapshot.author_handle||'')}</small><div class="bodytext">${mentionLink(post.metrics.quote_snapshot.text||'')}</div>${post.metrics.quote_snapshot.image_url?`<img class="quoted-image" loading="lazy" src="${E(post.metrics.quote_snapshot.image_url)}" alt="被引用帖配图">`:''}</div>`:'')}
  ${postActions(post)}</div>${self?`<div class="post-tools"><button data-action="delete" data-id="${E(post.id)}" title="删除自己的帖子">✕</button></div>`:''}</article>`;}
 function feedComposer(targetId=''){const me=state.myProfile;const target=targetId?postById(targetId):null;return `<div class="composer">${avatar(me?.avatar_url,me?.display_name||'游客')}<div class="compose-side"><textarea id="compose-body" maxlength="12000" rows="2" placeholder="${target?'回复这条帖子…':'有什么新鲜事？'}"></textarea><div id="hw-mention-picker" class="hw-mention-picker" hidden></div>
@@ -1040,7 +1061,7 @@ function renderProfile(){
  const order=(rows)=>rows.sort(hwStorySort);
  const posts=order(ownPosts.filter(x=>!x.parent_id));
  const replies=order(ownPosts.filter(x=>!!x.parent_id));
- const media=order(ownPosts.filter(x=>!x.parent_id&&(!!x.image_url||!!x.metrics?.quote_snapshot?.image_url)));
+ const media=order(ownPosts.filter(x=>!x.parent_id&&(!!x.image_url||!!x.audio_url||!!x.metrics?.quote_snapshot?.image_url)));
  // Player likes are relational. Developer-authored character likes are a separate public snapshot.
  const likes=kind==='user'?order(cache.posts.filter(x=>visibleLocalePost(x)&&cache.likes.some(l=>l.user_id===id&&l.post_id===x.id))):(Array.isArray(cache.characterLikes?.[id])?cache.characterLikes[id]:[]);
  const tab=state.profileTab||'posts';
@@ -1051,7 +1072,7 @@ function renderProfile(){
  const otherActions=isMe?`<button class="small-outline" data-action="edit-profile">编辑个人资料</button>`:kind==='character'&&!isRandomCommenter(p)?`<div class="profile-top-actions"><button class="small-outline" data-action="follow" data-id="${E(p.id)}">${hwFollowLabel('character',p.id)}</button><button class="small-outline" data-action="start-dm" data-id="${E(p.id)}">发私信</button></div>`:kind==='user'?'<div class="profile-top-actions"><button class="small-outline" data-action="follow-user" data-id="'+E(p.id)+'">'+hwFollowLabel('user',p.id)+'</button><button type="button" class="small-outline" title="仅作展示，玩家之间暂不支持私信" aria-label="私信（暂不可用）">发私信</button></div>':'';
  const following=kind==='character'?p.meta?.following:formatNum(hwTotalFollowing(p.id));
  const followersLabel=kind==='character'?p.meta?.followers:formatNum(hwPlayerFollowers(p.id));
- const emptyText=tab==='replies'?'还没有公开回复。':tab==='media'?'还没有发布带图片的帖子。':tab==='likes'?'还没有喜欢的帖子。':'这里暂时没有动态。';
+ const emptyText=tab==='replies'?'还没有公开回复。':tab==='media'?'还没有发布图片或音乐。':tab==='likes'?'还没有喜欢的帖子。':'这里暂时没有动态。';
  return `<div class="profile-card"><div class="banner profile-cover">${p.cover_url?`<img src="${E(p.cover_url)}" alt="${E(a.name)} 的封面图" crossorigin="anonymous">`:''}</div>
  <div class="profile-head"><div class="profile-avatar-row"><button class="profile-header-avatar" data-action="profile" data-kind="${E(kind)}" data-id="${E(p.id)}" aria-label="查看${E(a.name)}的主页">${avatar(p.avatar_url,a.name,'big')}</button>${otherActions}</div>
  <div class="profile-name">${E(a.name)} ${authorBadge(a)}</div><div class="profile-handle">@${E(p.handle)}</div>${p.bio?`<div class="profile-bio">${mentionLink(p.bio)}</div>`:''}
