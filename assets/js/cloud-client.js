@@ -105,6 +105,8 @@ async function uploadPublic(file,role='user',usage='post'){
  if(file.size>10*1024*1024)throw Error('图片不可超过 10 MB');
  const optimized=await hwOptimizePublicImage(file,usage);
  const type=optimized.type||initialType;
+ // New media uploads remain on Supabase until the reviewed migration is explicitly enabled.
+ if(window.HWImageKitMedia?.enabled)return window.HWImageKitMedia.uploadImage(client,optimized,role,usage);
  const folder=role==='admin'?'admin/'+user.id:'user/'+user.id;
  const filename=folder+'/'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random())+'.'+extForMime(type);
  const{error}=await client.storage.from('hw-public').upload(filename,optimized,{cacheControl:'31536000',upsert:false,contentType:type});if(error)throw error;
