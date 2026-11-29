@@ -1,0 +1,46 @@
+/* Hogwarts public feed IndexedDB cache.
+   Only public posts/characters/profiles/relationships/trends/music metadata.
+   No login credentials, private messages, bookmarks or tokens are saved here. */
+(function(){
+ 'use strict';
+ const DB_NAME='hw-public-feed-snapshots-v1';
+ const STORE='pages';
+ let opening=null;
+ function db(){
+  if(!('indexedDB' in window))return Promise.resolve(null);
+  if(opening)return opening;
+  opening=new Promise(resolve=>{
+   try{
+    const request=indexedDB.open(DB_NAME,1);
+    request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains(STORE))request.result.createObjectStore(STORE)};
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>resolve(null);
+    request.onblocked=()=>resolve(null);
+   }catch{resolve(null)}
+  });
+  return opening;
+ }
+ async function read(scope){
+  const connection=await db();if(!connection)return null;
+  return new Promise(resolve=>{
+   try{
+    const req=connection.transaction(STORE,'readonly').objectStore(STORE).get(scope);
+    req.onsuccess=()=>{const item=req.result;resolve(item?.format===1&&item?.payload&&item?.versions?item:null)};
+    req.onerror=()=>resolve(null);
+   }catch{resolve(null)}
+  });
+ }
+ async function write(scope,versions,payload){
+  const connection=await db();if(!connection)return false;
+  return new Promise(resolve=>{
+   try{
+    const tx=connection.transaction(STORE,'readwrite');
+    tx.objectStore(STORE).put({format:1,versions,payload,savedAt:Date.now()},scope);
+    tx.oncomplete=()=>resolve(true);
+    tx.onerror=()=>resolve(false);
+    tx.onabort=()=>resolve(false);
+   }catch{resolve(false)}
+  });
+ }
+ window.HWPublicSnapshot=Object.freeze({read,write});
+})();
