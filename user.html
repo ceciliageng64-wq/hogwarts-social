@@ -568,20 +568,28 @@ function hwStoryLabel(p){const at=hwStoryStamp(p);if(!at)return "1993年";
  if(elapsed<1440)return Math.floor(elapsed/60)+"小时前";
  if(elapsed<20160)return Math.floor(elapsed/1440)+"天前";
  const d=new Date(at);return d.getFullYear()+"年"+(d.getMonth()+1)+"月"+d.getDate()+"日 "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");}
+// A focus event and a visibilitychange often fire for the same tab switch.
+let hwReadSeenBusy=false,hwReadSeenLast=0,hwReadSeenUser='';
 async function hwUnreadSyncSeen(){
- const person=state.user?.id;if(!person||!C||!hwUnread.ready)return;
- try{const {data,error}=await C.from("hw_post_reads").select("post_id").eq("user_id",person).limit(10000);
+ const person=state.user?.id;if(!person||!C||!hwUnread.ready||hwReadSeenBusy)return;
+ if(hwReadSeenUser===person&&Date.now()-hwReadSeenLast<60000)return;
+ hwReadSeenBusy=true;
+ try{
+  const {data,error}=await C.from('hw_post_reads').select('post_id').eq('user_id',person).limit(10000);
   if(error)throw error;if(state.user?.id!==person)return;
-  for(const r of data||[])hwUnread.seen.add(r.post_id);
-  if(state.view==="unread"){renderPage();return;}
-  for(const el of document.querySelectorAll("#content article.post[data-hw-unread-id]")){
-   if(hwUnread.seen.has(el.dataset.hwUnreadId)){el.dataset.hwUnreadId="";el.querySelector(".hw-unread-dot")?.remove();}
+  hwReadSeenUser=person;hwReadSeenLast=Date.now();
+  for(const row of data||[])hwUnread.seen.add(row.post_id);
+  if(state.view==='unread'){renderPage();return;}
+  for(const el of document.querySelectorAll('#content article.post[data-hw-unread-id]')){
+   if(hwUnread.seen.has(el.dataset.hwUnreadId)){el.dataset.hwUnreadId='';el.querySelector('.hw-unread-dot')?.remove();}
   }
   hwUnreadBadge();
- }catch(err){console.warn("阅读同步暂时失败",err)}
+ }catch(error){console.warn('阅读同步暂时失败',error)}
+ finally{hwReadSeenBusy=false}
 }
 window.addEventListener("focus",()=>{hwUnreadSyncSeen()});
 function hwUnreadReset(){hwUnread.baselineAt=null;hwUnread.seen.clear();hwUnread.ready=false;hwUnread.pending.clear();hwUnreadReturn=false;
+ hwReadSeenUser='';hwReadSeenLast=0;
  if(hwUnreadObserver){hwUnreadObserver.disconnect();hwUnreadObserver=null}
  for(const t of hwUnreadTimers.values())clearTimeout(t);hwUnreadTimers.clear();}
 function hwUnreadIsNew(p){return !!(state.user&&hwUnread.ready&&p?.id&&p.published_at
@@ -838,7 +846,7 @@ async function hwUnreadInitialize(){const person=state.user?.id;if(!C||!person)r
   if(base.error||reads.error)throw base.error||reads.error;
   if(state.user?.id!==person)return;
   hwUnread.baselineAt=base.data.baseline_at;hwUnread.seen=new Set((reads.data||[]).map(r=>r.post_id));
-  hwUnread.ready=true;renderPage();
+  hwUnread.ready=true;hwReadSeenUser=person;hwReadSeenLast=Date.now();renderPage();
  }catch(e){if(state.user?.id===person)console.warn("未浏览记录读取失败",e)}
 }
 function hwUnreadRoot(p){let at=p,visited=new Set();while(at?.parent_id&&!visited.has(at.id)){
@@ -1106,16 +1114,27 @@ function hwMentionKeydown(e){
  }
  if(e.key==='Enter'){e.preventDefault();const chosen=options[hwMentionPicker.active];hwMentionChoose(chosen.kind,chosen.id)}
 }
-async function hwLoadMentions(){
- const id=state.user?.id;if(!id||!C){cache.mentions=[];return}
- try{
-  const {data,error}=await C.from('hw_mentions').select('id,actor_user_id,post_id,comment_id,mentioned_handle,created_at,read_at')
-   .eq('recipient_kind','user').eq('recipient_user_id',id).order('created_at',{ascending:false}).limit(300);
-  if(error)throw error;
-  if(state.user?.id!==id)return;
-  cache.mentions=data||[];hwUnreadBadge();
-  if(state.view==='unread')renderPage();
- }catch(e){console.warn('提及通知读取失败',e)}
+// Presence changes and browser focus can arrive together; suppress repeated
+// notification-list downloads. Realtime events bypass the idle cooldown.
+let hwMentionsLastUser='',hwMentionsLastCheck=0,hwMentionsInFlight=null;
+async function hwLoadMentions(force=false){
+ const id=state.user?.id;
+ if(!id||!C){cache.mentions=[];hwMentionsLastUser='';hwMentionsLastCheck=0;return}
+ if(hwMentionsInFlight)return hwMentionsInFlight;
+ if(!force&&hwMentionsLastUser===id&&Date.now()-hwMentionsLastCheck<60000)return;
+ const task=(async()=>{
+  try{
+   const {data,error}=await C.from('hw_mentions').select('id,actor_user_id,post_id,comment_id,mentioned_handle,created_at,read_at')
+    .eq('recipient_kind','user').eq('recipient_user_id',id).order('created_at',{ascending:false}).limit(300);
+   if(error)throw error;
+   if(state.user?.id!==id)return;
+   hwMentionsLastUser=id;hwMentionsLastCheck=Date.now();
+   cache.mentions=data||[];hwUnreadBadge();
+   if(state.view==='unread')renderPage();
+  }catch(error){console.warn('提及通知读取失败',error)}
+ })();
+ hwMentionsInFlight=task;
+ try{return await task}finally{if(hwMentionsInFlight===task)hwMentionsInFlight=null}
 }
 async function hwOpenMention(id){
  const mention=cache.mentions.find(m=>String(m.id)===String(id));if(!mention||!state.user)return;
@@ -2096,7 +2115,7 @@ function subscribe(){if(!C)return;
  if(publicChannel)C.removeChannel(publicChannel);
  publicChannel=C.channel('hw-public-v27').on('postgres_changes',{event:'*',schema:'public',table:'hw_posts'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_characters'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_profiles'},hwRefreshPublicDirectory).on('postgres_changes',{event:'*',schema:'public',table:'hw_likes'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_follows'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_user_follows'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_site_settings',filter:'key=eq.public_trends'},refreshPublicTrends).on('postgres_changes',{event:'*',schema:'public',table:'hw_site_settings',filter:'key=eq.public_cast_ids'},scheduleRefresh).subscribe();
  if(personalChannel)C.removeChannel(personalChannel);
- if(state.user)personalChannel=C.channel('hw-personal-'+state.user.id).on('postgres_changes',{event:'*',schema:'public',table:'hw_mentions'},()=>hwLoadMentions()).subscribe();}
+ if(state.user)personalChannel=C.channel('hw-personal-'+state.user.id).on('postgres_changes',{event:'*',schema:'public',table:'hw_mentions'},()=>hwLoadMentions(true)).subscribe();}
 function scheduleRefresh(){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>loadPublic(true),500)}
 
 let hwFollowsRefreshing=false;
@@ -2269,7 +2288,7 @@ if($('user-message-file'))$('user-message-file').onchange=e=>{const f=e.target.f
 window.addEventListener('hashchange',()=>{restoreHash();renderPage()});
 H.onAuth(async u=>{if(state.user?.id===u?.id&&state.authReady)return;try{await setAuthState(u);subscribe();if(u)closeAuth()}catch(e){console.warn(e);setNotice('登录状态加载失败：'+H.errMsg(e))}});
 window.addEventListener('focus',()=>{if(state.user)hwLoadMentions()});
-setInterval(()=>{if(state.user&&!document.hidden)hwLoadMentions()},90000);
+setInterval(()=>{if(state.user&&!document.hidden)hwLoadMentions()},180000);
 // Cache only immutable public images. Login, private media and music are excluded.
 if('serviceWorker' in navigator&&location.protocol==='https:'){
  window.addEventListener('load',()=>{
