@@ -416,7 +416,8 @@ async function hwMusicCleanupDeletedAssets(row){
  }
  await clean(row.audio_url,'hw-audio',[['hw_posts','audio_url']]);
  await clean(row.image_url,'hw-public',[
-  ['hw_posts','image_url'],['hw_profiles','avatar_url'],['hw_profiles','cover_url'],
+  ['hw_posts','image_url'],['hw_messages','image_url'],
+  ['hw_profiles','avatar_url'],['hw_profiles','cover_url'],
   ['hw_characters','avatar_url'],['hw_characters','cover_url']
  ]);
  return warnings;
