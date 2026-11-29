@@ -91,6 +91,7 @@ body.dark .message-layout .dm-delete-conversation{background:#40141d;color:#ffb4
 .hw-music-float:focus-visible{outline:2px solid var(--btn,#1d9bf0);outline-offset:3px;border-radius:22px}
 .hw-music-float:active{cursor:grabbing}
 .hw-music-float>img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;-webkit-user-drag:none}
+body:not(.hw-christmas) #hw-music-float-icon{border:1px solid rgba(205,215,228,.78);border-radius:9px;background:#05070b;box-shadow:0 3px 10px rgba(0,0,0,.36);object-fit:contain}
 .hw-music-float.is-playing>img{animation:hw-music-heartbeat 2.8s ease-in-out infinite}
 .hw-music-float-dot{position:absolute;right:2px;bottom:7px;width:10px;height:10px;border:2px solid #fff;border-radius:50%;background:#a9b5c0;box-shadow:0 1px 5px #0005;pointer-events:none}
 .hw-music-float.is-playing .hw-music-float-dot{background:#4fe58b}
@@ -263,8 +264,8 @@ body.dark .account-danger{background:#281316!important;color:#ff8496!important}
       <div class="top-actions"><button class="icon-btn" id="theme-toggle" title="浅色/深色">◐</button><div class="hw-shot-wrap" data-noscreenshot><button class="small-outline hw-shot-launch" id="shot-toggle" aria-expanded="false" aria-controls="hw-shot-menu" type="button">📷 截图 ▾</button><div class="hw-shot-menu" id="hw-shot-menu" hidden><strong>选择截图范围</strong><button class="hw-shot-choice" id="shot-current" type="button">📄 当前内容（私信时只截当前对话）</button><button class="hw-shot-choice" id="shot-full" type="button">🖼️ 完整页面（含聊天列表与全部记录）</button><small>截图不包含按钮菜单、登录弹窗和外部悬浮条。</small></div></div><button id="hw-christmas-toggle" class="hw-christmas-toggle" type="button" aria-pressed="false" title="开启或关闭圣诞装饰">🎄 装饰</button></div>
     </header>
     <section id="hw-global-player" class="hw-global-player" hidden data-noscreenshot aria-label="悬浮音乐播放器">
-      <button type="button" id="hw-music-float" class="hw-music-float" aria-label="展开音乐播放器（可拖动）" aria-expanded="false" aria-controls="hw-music-panel" title="拖动爱心移动 · 点击展开播放器">
-        <img id="hw-music-float-icon" src="./assets/images/glossy-heart-float.webp" alt="" draggable="false">
+      <button type="button" id="hw-music-float" class="hw-music-float" aria-label="展开音乐播放器（可拖动）" aria-expanded="false" aria-controls="hw-music-panel" title="拖动CD封面移动 · 点击展开播放器">
+        <img id="hw-music-float-icon" src="./assets/images/music-cd-float.webp" alt="" draggable="false">
         <span class="hw-music-float-dot" aria-hidden="true"></span>
       </button>
       <div id="hw-music-panel" class="hw-music-panel" hidden aria-label="音乐控制面板">
@@ -1459,16 +1460,16 @@ function hwBrandThemeSync(){
   ?'./assets/images/hogwarts-romance-title-christmas.webp'
   :(state.theme==='dark'
    ?'./assets/images/hogwarts-romance-title-dark.webp'
-   :'./assets/images/hogwarts-romance-title.webp?v=light-56b419b');
+    :'./assets/images/hogwarts-romance-title-light-gold.webp?v=gold-20261130');
  if(artwork.getAttribute('src')!==path)artwork.setAttribute('src',path);
 }
 function hwChristmasSync(){
  const on=hwChristmas.on;
  const icon=document.getElementById('hw-music-float-icon');
- const target=on?'./assets/images/santa-hat-float.webp':'./assets/images/glossy-heart-float.webp';
+ const target=on?'./assets/images/santa-hat-float.webp':'./assets/images/music-cd-float.webp';
  if(icon&&icon.getAttribute('src')!==target)icon.setAttribute('src',target);
  const musicButton=document.getElementById('hw-music-float');
- if(musicButton)musicButton.title=on?'拖动圣诞帽移动 · 点击展开播放器':'拖动爱心移动 · 点击展开播放器';
+ if(musicButton)musicButton.title=on?'拖动圣诞帽移动 · 点击展开播放器':'拖动CD封面移动 · 点击展开播放器';
  document.body.classList.toggle('hw-christmas',on);
  hwBrandThemeSync();
  const btn=document.getElementById('hw-christmas-toggle');
