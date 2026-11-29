@@ -69,6 +69,88 @@ cloudTimelineBox.innerHTML=`<div class="hw-inbox-head"><b>📝 全部帖子 · �
 cloudTimelineBox.hidden=true;document.body.append(cloudTimelineBox);
 const cloudTimelineStyle=document.createElement('style');cloudTimelineStyle.textContent=`#hwCloudTimelineBox{margin-top:16px;gap:10px}#hwTimelineItems{max-height:340px;overflow:auto;border:1px solid #dbe5ed;border-radius:12px}#hwTimelineItems button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #e9edf1;background:#fff;color:#0f1419;padding:10px;cursor:pointer;line-height:1.5}#hwTimelineItems button:hover,#hwTimelineItems button.active{background:#edf7ff}#hwTimelineItems button small{display:block;color:#536471}#hwTimelineDetail{display:grid;gap:9px}#hwTimelineDetail textarea,#hwTimelineDetail input,#hwTimelineDetail select{width:100%;box-sizing:border-box;border:1px solid #d7e1e8;border-radius:9px;padding:9px;background:#fff;color:#0f1419}#hwTimelineDetail .hw-metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#hwTimelineDetail label{display:grid;gap:4px}#hwTimelineDetail .hw-cloud-reply{border:1px solid #e9edf1;border-radius:9px;padding:8px;line-height:1.45}#hwTimelineDetail .hw-cloud-reply small{color:#536471}#hwTimelineDetail .hw-actions{display:flex;gap:8px;flex-wrap:wrap}#hwTimelineDetail .hw-actions button{flex:1;min-width:90px}`;document.head.append(cloudTimelineStyle);
 const v32={posts:[],people:new Map(),users:new Map(),castIds:new Set(),selected:'',expanded:false};
+
+/* Developer-only audio publishing is cloud-native and does not alter local drafts. */
+const hwMusicPanel=document.createElement('details');
+hwMusicPanel.id='hwMusicPanel';
+hwMusicPanel.className='hw-manual';
+hwMusicPanel.innerHTML='<summary>🎵 分享歌曲 · 上传 MP3</summary>'
+ +'<div style="display:grid;gap:9px;margin-top:11px">'
+ +'<label>发布人物<select id="hwMusicAuthor" aria-label="歌曲发布人物"></select></label>'
+ +'<label>歌名<input id="hwMusicTitle" maxlength="180" placeholder="歌曲名称"></label>'
+ +'<label>歌手 / 乐队<input id="hwMusicArtist" maxlength="180" placeholder="歌手名字"></label>'
+ +'<label>配文（可选）<textarea id="hwMusicBody" maxlength="12000" rows="3" placeholder="这首歌让我想起……"></textarea></label>'
+ +'<label>MP3（不超过 20 MB）<input id="hwMusicFile" type="file" accept=".mp3,audio/mpeg"></label>'
+ +'<audio id="hwMusicPreview" controls preload="metadata" style="width:100%" hidden></audio>'
+ +'<label>歌曲封面（可选）<input id="hwMusicCover" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>'
+ +'<button type="button" id="hwMusicPublish" class="hw-primary">🎵 发布歌曲帖</button>'
+ +'<div class="hw-mini" role="status" id="hwMusicStatus">发布到玩家首页、人物主页和帖子详情，玩家可以直接播放。</div></div>';
+$('hwCloudAuthTools')?.prepend(hwMusicPanel);
+const hwMusicCSS=document.createElement('style');
+hwMusicCSS.textContent='#hwMusicPanel{margin:3px 0 12px;padding:10px;border:1px solid #d1e5f5;border-radius:12px;background:#f5faff}#hwMusicPanel summary{font-weight:750;color:#12649c;cursor:pointer}#hwMusicPanel label{display:grid;gap:5px}#hwMusicPanel audio[hidden]{display:none}';
+document.head.append(hwMusicCSS);
+let hwMusicPreviewUrl='';
+function hwMusicStatus(message,error=false){const el=$('hwMusicStatus');el.textContent=message;el.style.color=error?'#b42335':'#536471';}
+function hwMusicRefreshAuthors(){
+ const select=$('hwMusicAuthor'),selected=select.value||$('postPersonSelect')?.value||'';
+ const people=[...v32.people.values()].filter(p=>v32.castIds.has(String(p.id))&&!/^legacy_commenter_/i.test(String(p.id)))
+  .sort((a,b)=>String(a.name).localeCompare(String(b.name),'zh-CN'));
+ select.innerHTML=people.length?people.map(p=>'<option value="'+S(p.id)+'">'+S(p.name)+' (@'+S(p.handle||'')+')</option>').join(''):'<option value="">请先发布人物库</option>';
+ if(people.some(p=>String(p.id)===selected))select.value=selected;
+}
+$('hwMusicFile').onchange=e=>{
+ if(hwMusicPreviewUrl){URL.revokeObjectURL(hwMusicPreviewUrl);hwMusicPreviewUrl='';}
+ const player=$('hwMusicPreview'),file=e.target.files?.[0];
+ player.pause();player.removeAttribute('src');player.hidden=true;
+ if(!file)return;
+ if(!$('hwMusicTitle').value.trim())$('hwMusicTitle').value=file.name.replace(/\.mp3$/i,'').slice(0,180);
+ if(file.size>20*1024*1024){hwMusicStatus('音频超过 20 MB，请选择更小的文件。',true);return;}
+ hwMusicPreviewUrl=URL.createObjectURL(file);player.src=hwMusicPreviewUrl;player.hidden=false;
+ hwMusicStatus('已选择 '+file.name+'，可以先试听，发布时才会上传。');
+};
+$('hwMusicPublish').onclick=async()=>{
+ if(!admin||!H.user){hwMusicStatus('请先登录开发者账号。',true);return;}
+ const id=$('hwMusicAuthor').value,title=$('hwMusicTitle').value.trim(),artist=$('hwMusicArtist').value.trim(),body=$('hwMusicBody').value.trim();
+ const mp3=$('hwMusicFile').files?.[0],cover=$('hwMusicCover').files?.[0];
+ if(!v32.castIds.has(String(id))){hwMusicStatus('请选择已公开的人物。',true);return;}
+ if(!title||!artist){hwMusicStatus('歌名和歌手都需要填写。',true);return;}
+ if(!mp3||!/\.mp3$/i.test(mp3.name)){hwMusicStatus('请选择 .mp3 文件。',true);return;}
+ if(!mp3.size||mp3.size>20*1024*1024){hwMusicStatus('MP3 必须小于 20 MB。',true);return;}
+ if(cover&&(!['image/jpeg','image/png','image/webp','image/gif'].includes(cover.type)||cover.size>10*1024*1024)){hwMusicStatus('封面应为不超过 10 MB 的图片。',true);return;}
+ const button=$('hwMusicPublish');if(button.disabled)return;button.disabled=true;
+ const filePath='admin/'+H.user.id+'/'+crypto.randomUUID()+'.mp3';let uploaded=false;
+ try{
+  hwMusicStatus('正在上传 MP3，请勿关闭页面…');
+  const uploadedResult=await u().storage.from('hw-audio').upload(filePath,mp3,{contentType:'audio/mpeg',upsert:false,cacheControl:'3600'});
+  if(uploadedResult.error)throw uploadedResult.error;uploaded=true;
+  const audioUrl=u().storage.from('hw-audio').getPublicUrl(filePath).data.publicUrl;
+  hwMusicStatus('音频上传完成，正在发布歌曲帖…');
+  const coverUrl=cover?await H.uploadPublic(cover,'admin'):null;
+  const {error}=await u().from('hw_posts').insert({
+   id:'music:'+crypto.randomUUID(),author_kind:'character',character_id:id,user_id:null,parent_id:null,quote_id:null,
+   body,language:'zh',image_url:coverUrl,audio_url:audioUrl,audio_title:title,audio_artist:artist,
+   metrics:{likes:'0',replies:'0',reposts:'0',views:'0',bookmarks:'0'}
+  });
+  if(error)throw error;
+  $('hwMusicFile').value='';$('hwMusicCover').value='';$('hwMusicTitle').value='';$('hwMusicArtist').value='';$('hwMusicBody').value='';
+  $('hwMusicPreview').pause();$('hwMusicPreview').removeAttribute('src');$('hwMusicPreview').hidden=true;
+  if(hwMusicPreviewUrl){URL.revokeObjectURL(hwMusicPreviewUrl);hwMusicPreviewUrl='';}
+  hwMusicStatus('✅ 发布成功，玩家端可以播放这首歌。');
+  await v32Reload();
+ }catch(e){
+  if(uploaded){try{await u().storage.from('hw-audio').remove([filePath]);}catch(cleanupError){console.warn('音频上传清理失败',cleanupError);}}
+  hwMusicStatus('发布失败：'+H.errMsg(e),true);
+ }finally{button.disabled=false;}
+};
+$('hwMusicOpen')?.addEventListener('click',()=>{
+ panel.hidden=false;panel.dataset.collapsed='false';$('hwCloudCollapse').textContent='收起';hwMusicPanel.open=true;
+ cloudShortcut.textContent='☁ V27.9 开发者邮箱登录 / 发布';
+ hwMusicRefreshAuthors();
+ const chosen=$('postPersonSelect')?.value;
+ if(chosen&&v32.castIds.has(String(chosen)))$('hwMusicAuthor').value=chosen;
+ hwMusicPanel.scrollIntoView({behavior:'smooth',block:'nearest'});
+});
+
 window.hwCloudStoryForLegacy=id=>v32.posts.find(p=>p.id===id)?.story_at||null;
 // Keep direct cloud edits through subsequent local draft publishing, rather than silently reverting them.
 let v32Overrides={};try{v32Overrides=JSON.parse(localStorage.getItem('hw-v32-cloud-overrides')||'{}')||{}}catch{}
@@ -285,7 +367,7 @@ window.hwDevCloudFeed={
  refresh:()=>v32Reload()
 };
 
-async function v32Reload(){if(!admin)return;const[posts,people,users,cast]=await Promise.all([u().from('hw_posts').select('*').order('story_at',{ascending:false}).limit(3000),u().from('hw_characters').select('id,name,handle,avatar_url,badge_type').limit(1000),u().from('hw_profiles').select('id,display_name,handle,avatar_url,cover_url,bio,location,joined_label,badge_type').limit(1000),u().from('hw_site_settings').select('value').eq('key','public_cast_ids').maybeSingle()]);for(const x of [posts,people,users,cast])if(x.error)throw x.error;v32.castIds=new Set(Array.isArray(cast.data?.value)?cast.data.value.map(String):[]);v32.posts=posts.data||[];v32.people=new Map((people.data||[]).map(x=>[x.id,x]));window.hwFixedRandomPoolImport?.(people.data||[]);v32.users=new Map((users.data||[]).map(x=>[x.id,x]));v32RenderPostList();v32RenderDetail();hwCloudRenderStoryList();window.dispatchEvent(new Event('hw-dev-cloud-refreshed'));if(!v33RenderAllPosts()&&!$('v33-feed')?.contains(document.activeElement))v33RefreshView();}
+async function v32Reload(){if(!admin)return;const[posts,people,users,cast]=await Promise.all([u().from('hw_posts').select('*').order('story_at',{ascending:false}).limit(3000),u().from('hw_characters').select('id,name,handle,avatar_url,badge_type').limit(1000),u().from('hw_profiles').select('id,display_name,handle,avatar_url,cover_url,bio,location,joined_label,badge_type').limit(1000),u().from('hw_site_settings').select('value').eq('key','public_cast_ids').maybeSingle()]);for(const x of [posts,people,users,cast])if(x.error)throw x.error;v32.castIds=new Set(Array.isArray(cast.data?.value)?cast.data.value.map(String):[]);v32.posts=posts.data||[];v32.people=new Map((people.data||[]).map(x=>[x.id,x]));window.hwFixedRandomPoolImport?.(people.data||[]);v32.users=new Map((users.data||[]).map(x=>[x.id,x]));hwMusicRefreshAuthors();v32RenderPostList();v32RenderDetail();hwCloudRenderStoryList();window.dispatchEvent(new Event('hw-dev-cloud-refreshed'));if(!v33RenderAllPosts()&&!$('v33-feed')?.contains(document.activeElement))v33RefreshView();}
 $('hwTimelineRefresh').onclick=()=>v32Reload().catch(e=>status('读取帖子失败：'+H.errMsg(e)));
 $('hwTimelineFilter').onchange=v32RenderPostList;
 $('hwTimelineItems').onclick=e=>{const b=e.target.closest('[data-v32-open]');if(!b)return;v32.selected=b.dataset.v32Open;v32RenderPostList();v32RenderDetail();};
