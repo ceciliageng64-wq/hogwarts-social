@@ -431,13 +431,47 @@ async function signOut(){if(client){const{error}=await client.auth.signOut({scop
 async function isAdmin(){if(!client||!user)return false;const{data,error}=await client.from('hw_admins').select('user_id').eq('user_id',user.id).maybeSingle();if(error)throw error;return !!data;}
 function imageBlobFromDataUrl(url){const parts=String(url).split(',');if(parts.length<2)throw Error('图片格式无效');const mime=/data:([^;]+)/.exec(parts[0])?.[1]||'image/png';const bytes=Uint8Array.from(atob(parts[1]),c=>c.charCodeAt(0));return new Blob([bytes],{type:mime});}
 function extForMime(mime){return ({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'})[mime]||'png';}
-async function uploadPublic(file,role='user'){
+// Reduce future Storage egress before files ever reach the CDN.
+// UUID paths are immutable; preserve GIF animations as-is.
+async function hwOptimizePublicImage(file,usage='post'){
+ if(!file||file.type==='image/gif'||!/^image\/(jpeg|png|webp)$/i.test(file.type||''))return file;
+ const maxEdge=usage==='avatar'?480:usage==='cover'?1600:1440;
+ const maxBytes=usage==='avatar'?180*1024:usage==='cover'?440*1024:360*1024;
+ if(file.type==='image/webp'&&file.size<=maxBytes)return file;
+ let source=null;
+ try{
+  if(typeof createImageBitmap!=='function')return file;
+  source=await createImageBitmap(file);
+  const ratio=Math.min(1,maxEdge/Math.max(source.width,source.height));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(source.width*ratio));
+  canvas.height=Math.max(1,Math.round(source.height*ratio));
+  const context=canvas.getContext('2d',{alpha:true});
+  if(!context)return file;
+  context.drawImage(source,0,0,canvas.width,canvas.height);
+  let best=null;
+  for(const quality of [0.80,0.68,0.56]){
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',quality));
+   if(!blob||blob.type!=='image/webp')break;
+   if(!best||blob.size<best.size)best=blob;
+   if(blob.size<=maxBytes)break;
+  }
+  return best&&best.size<file.size?best:file;
+ }catch(error){
+  console.warn('图片压缩不可用，继续使用原图',error);
+  return file;
+ }finally{source?.close?.()}
+}
+
+async function uploadPublic(file,role='user',usage='post'){
  if(!client||!user)throw Error('需要登录后上传图片。');
- const type=file.type||'image/png';if(!['image/jpeg','image/png','image/webp','image/gif'].includes(type))throw Error('请上传 PNG / JPG / WEBP / GIF 图片');
+ const initialType=file.type||'image/png';if(!['image/jpeg','image/png','image/webp','image/gif'].includes(initialType))throw Error('请上传 PNG / JPG / WEBP / GIF 图片');
  if(file.size>10*1024*1024)throw Error('图片不可超过 10 MB');
+ const optimized=await hwOptimizePublicImage(file,usage);
+ const type=optimized.type||initialType;
  const folder=role==='admin'?'admin/'+user.id:'user/'+user.id;
  const filename=folder+'/'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random())+'.'+extForMime(type);
- const{error}=await client.storage.from('hw-public').upload(filename,file,{cacheControl:'3600',upsert:false,contentType:type});if(error)throw error;
+ const{error}=await client.storage.from('hw-public').upload(filename,optimized,{cacheControl:'31536000',upsert:false,contentType:type});if(error)throw error;
  return client.storage.from('hw-public').getPublicUrl(filename).data.publicUrl;
 }
 async function uploadPrivate(file,conversationId){
@@ -876,7 +910,7 @@ function hwOpenUnread(id){hwUnreadReturn=true;navigate("post",{id});requestAnima
 
 function humanTime(raw){if(!raw)return '刚刚';const n=new Date(raw).getTime(),mins=Math.max(0,(Date.now()-n)/60000);if(mins<1)return '刚刚';if(mins<60)return Math.floor(mins)+'分钟前';if(mins<1440)return Math.floor(mins/60)+'小时前';if(mins<1440*14)return Math.floor(mins/1440)+'天前';return new Date(raw).toLocaleDateString('zh-CN',{month:'short',day:'numeric'});}
 function shortName(s){return Array.from(String(s||'?')).slice(0,2).join('').toUpperCase()}
-function avatar(url,name,kind=''){const cls=kind==='big'?'avatar big':'avatar';return url?`<img class="${cls}" src="${E(url)}" alt="${E(name)}" crossorigin="anonymous">`:`<span class="${cls} placeholder" aria-label="${E(name)}">${E(shortName(name))}</span>`}
+function avatar(url,name,kind=''){const cls=kind==='big'?'avatar big':'avatar';return url?`<img class="${cls}" src="${E(url)}" alt="${E(name)}" loading="lazy" decoding="async" crossorigin="anonymous">`:`<span class="${cls} placeholder" aria-label="${E(name)}">${E(shortName(name))}</span>`}
 // V39.3: Generated random commenters are not discoverable cast or suggested contacts.
 // Keep them in cache.characters so existing replies retain their names and avatars.
 function isRandomCommenter(c){return /^legacy_commenter_/i.test(String(c?.id||''));}
@@ -1111,7 +1145,7 @@ function musicShareCard(post){
  const url=String(post.audio_url||'');
  if(!/^https:\/\//i.test(url))return '';
  const title=post.audio_title||'未命名歌曲',artist=post.audio_artist||'未知歌手';
- const cover=post.image_url?'<img class="hw-song-cover" loading="lazy" src="'+E(post.image_url)+'" alt="歌曲封面">':'<span class="hw-song-cover" aria-hidden="true">♫</span>';
+ const cover=post.image_url?'<img class="hw-song-cover" loading="lazy" decoding="async" src="'+E(post.image_url)+'" alt="歌曲封面">':'<span class="hw-song-cover" aria-hidden="true">♫</span>';
  return '<section class="hw-song-share" aria-label="分享的歌曲">'
   +'<div class="hw-song-head">'+cover+'<div class="hw-song-info"><small>🎵 分享歌曲</small><strong>'+E(title)+'</strong><span class="hw-song-artist">'+E(artist)+'</span></div></div>'
   +'<button type="button" class="hw-song-play-trigger" data-action="music-play" data-id="'+E(post.id)+'" aria-label="播放 '+E(title)+'">▶ 播放这首歌</button></section>';
@@ -1121,8 +1155,8 @@ function postCard(post,opts={}){const a=authorOf(post),self=state.user&&post.aut
  ${post.parent_id?`<div class="reply-banner">回复给 @${E(authorOf(postById(post.parent_id)||{}).handle||'')}</div>`:''}
  <div class="bodytext" data-action="post" data-id="${E(post.id)}">${mentionLink(post.body)}</div>
  ${musicShareCard(post)}
- ${post.image_url&&!post.audio_url?`<img class="post-image" loading="lazy" crossorigin="anonymous" src="${E(post.image_url)}" alt="帖子配图" data-action="post" data-id="${E(post.id)}">`:''}
- ${quote?`<div class="quoted" data-action="post" data-id="${E(quote.id)}"><small>${E(authorOf(quote).name)} · @${E(authorOf(quote).handle)}</small><div class="bodytext">${mentionLink(quote.body)}</div>${quote.image_url?`<img class="quoted-image" loading="lazy" src="${E(quote.image_url)}" alt="被引用帖配图">`:''}</div>`:(post.metrics?.quote_snapshot?`<div class="quoted"><small><strong>${E(post.metrics.quote_snapshot.author_name||'引用帖子')}</strong> ${post.metrics.quote_snapshot.author_verified?'🔵 ':''}@${E(post.metrics.quote_snapshot.author_handle||'')}</small><div class="bodytext">${mentionLink(post.metrics.quote_snapshot.text||'')}</div>${post.metrics.quote_snapshot.image_url?`<img class="quoted-image" loading="lazy" src="${E(post.metrics.quote_snapshot.image_url)}" alt="被引用帖配图">`:''}</div>`:'')}
+ ${post.image_url&&!post.audio_url?`<img class="post-image" loading="lazy" decoding="async" crossorigin="anonymous" src="${E(post.image_url)}" alt="帖子配图" data-action="post" data-id="${E(post.id)}">`:''}
+ ${quote?`<div class="quoted" data-action="post" data-id="${E(quote.id)}"><small>${E(authorOf(quote).name)} · @${E(authorOf(quote).handle)}</small><div class="bodytext">${mentionLink(quote.body)}</div>${quote.image_url?`<img class="quoted-image" loading="lazy" decoding="async" src="${E(quote.image_url)}" alt="被引用帖配图">`:''}</div>`:(post.metrics?.quote_snapshot?`<div class="quoted"><small><strong>${E(post.metrics.quote_snapshot.author_name||'引用帖子')}</strong> ${post.metrics.quote_snapshot.author_verified?'🔵 ':''}@${E(post.metrics.quote_snapshot.author_handle||'')}</small><div class="bodytext">${mentionLink(post.metrics.quote_snapshot.text||'')}</div>${post.metrics.quote_snapshot.image_url?`<img class="quoted-image" loading="lazy" decoding="async" src="${E(post.metrics.quote_snapshot.image_url)}" alt="被引用帖配图">`:''}</div>`:'')}
  ${postActions(post)}</div>${self?`<div class="post-tools"><button data-action="delete" data-id="${E(post.id)}" title="删除自己的帖子">✕</button></div>`:''}</article>`;}
 function feedComposer(targetId=''){const me=state.myProfile;const target=targetId?postById(targetId):null;return `<div class="composer">${avatar(me?.avatar_url,me?.display_name||'游客')}<div class="compose-side"><textarea id="compose-body" maxlength="12000" rows="2" placeholder="${target?'回复这条帖子…':'有什么新鲜事？'}"></textarea><div id="hw-mention-picker" class="hw-mention-picker" hidden></div>
  ${target?`<div class="reply-banner">正在回复 @${E(authorOf(target).handle)}</div>`:''}
@@ -1163,7 +1197,7 @@ function characterLikeCard(item){
  const author=String(item?.author_name||'校园网友');
  const handle=String(item?.author_handle||'anonymous');
  const metrics=item?.metrics||{};
- const picture=item?.image_url?'<img class="post-image" loading="lazy" crossorigin="anonymous" src="'+E(item.image_url)+'" alt="喜欢的帖子配图">':'';
+ const picture=item?.image_url?'<img class="post-image" loading="lazy" decoding="async" crossorigin="anonymous" src="'+E(item.image_url)+'" alt="喜欢的帖子配图">':'';
  const avatarHTML=avatar(item?.author_avatar||'',author);
  return '<article class="post"><div class="avatar-click" style="align-self:start">'+avatarHTML+'</div><div class="post-body">'
   +'<div class="author"><strong>'+E(author)+'</strong>'+(item?.author_verified?H.renderBadge('blue'):'')+'<span class="handle">@'+E(handle)+(item?.time_label?' · '+E(item.time_label):'')+'</span></div>'
@@ -1194,7 +1228,7 @@ function renderProfile(){
  const following=kind==='character'?p.meta?.following:formatNum(hwTotalFollowing(p.id));
  const followersLabel=kind==='character'?p.meta?.followers:formatNum(hwPlayerFollowers(p.id));
  const emptyText=tab==='replies'?'还没有公开回复。':tab==='media'?'还没有发布图片或音乐。':tab==='likes'?'还没有喜欢的帖子。':'这里暂时没有动态。';
- return `<div class="profile-card"><div class="banner profile-cover">${p.cover_url?`<img src="${E(p.cover_url)}" alt="${E(a.name)} 的封面图" crossorigin="anonymous">`:''}</div>
+ return `<div class="profile-card"><div class="banner profile-cover">${p.cover_url?`<img src="${E(p.cover_url)}" loading="lazy" decoding="async" alt="${E(a.name)} 的封面图" crossorigin="anonymous">`:''}</div>
  <div class="profile-head"><div class="profile-avatar-row"><button class="profile-header-avatar" data-action="profile" data-kind="${E(kind)}" data-id="${E(p.id)}" aria-label="查看${E(a.name)}的主页">${avatar(p.avatar_url,a.name,'big')}</button>${otherActions}</div>
  <div class="profile-name">${E(a.name)} ${authorBadge(a)}</div><div class="profile-handle">@${E(p.handle)}</div>${p.bio?`<div class="profile-bio">${mentionLink(p.bio)}</div>`:''}
  <div class="profile-meta"><span class="profile-meta-item">${pinSvg}${E(p.location||'霍格沃茨')}</span><span class="profile-meta-item">${calendarSvg}加入于 ${E(localizedDate(p.joined_label))}</span></div>
@@ -1730,7 +1764,7 @@ async function saveProfileImage(file,field,label){
  const status=$('profile-image-status');
  if(status)status.textContent='正在上传'+label+'…';
  try{
-  const url=await H.uploadPublic(file,'user');
+  const url=await H.uploadPublic(file,'user',field==='avatar_url'?'avatar':'cover');
   const{data,error}=await C.from('hw_profiles').update({[field]:url}).eq('id',state.user.id).select('*').single();
   if(error)throw error;
   state.myProfile=data;
