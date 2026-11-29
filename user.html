@@ -231,8 +231,10 @@ body.dark .account-danger{background:#281316!important;color:#ff8496!important}
 .hw-mention-notice{border-left:3px solid var(--btn)}
 .hw-mention-notice small{color:var(--sub)}
 </style>
+<link rel="stylesheet" href="./assets/css/christmas-mode.css">
 </head>
 <body>
+<div id="hw-christmas-snow" class="hw-christmas-snow" hidden aria-hidden="true"></div>
 <div class="site" id="captureAll">
   <nav class="leftnav" aria-label="主导航">
     <div class="x-symbol" aria-hidden="true">𝕏</div>
@@ -251,7 +253,7 @@ body.dark .account-danger{background:#281316!important;color:#ff8496!important}
   <main id="captureMain" class="center">
     <header class="topbar">
       <div class="topbar-main"><button id="back-button" class="top-icon" aria-label="返回" hidden>‹</button><h1 id="page-title">首页</h1><span class="hw-world-clock" id="hw-world-clock" title="与现实时间同步的霍格沃茨日期">1993年</span></div>
-      <div class="top-actions"><button class="icon-btn" id="theme-toggle" title="浅色/深色">◐</button><div class="hw-shot-wrap" data-noscreenshot><button class="small-outline hw-shot-launch" id="shot-toggle" aria-expanded="false" aria-controls="hw-shot-menu" type="button">📷 截图 ▾</button><div class="hw-shot-menu" id="hw-shot-menu" hidden><strong>选择截图范围</strong><button class="hw-shot-choice" id="shot-current" type="button">📄 当前内容（私信时只截当前对话）</button><button class="hw-shot-choice" id="shot-full" type="button">🖼️ 完整页面（含聊天列表与全部记录）</button><small>截图不包含按钮菜单、登录弹窗和外部悬浮条。</small></div></div></div>
+      <div class="top-actions"><button class="icon-btn" id="theme-toggle" title="浅色/深色">◐</button><div class="hw-shot-wrap" data-noscreenshot><button class="small-outline hw-shot-launch" id="shot-toggle" aria-expanded="false" aria-controls="hw-shot-menu" type="button">📷 截图 ▾</button><div class="hw-shot-menu" id="hw-shot-menu" hidden><strong>选择截图范围</strong><button class="hw-shot-choice" id="shot-current" type="button">📄 当前内容（私信时只截当前对话）</button><button class="hw-shot-choice" id="shot-full" type="button">🖼️ 完整页面（含聊天列表与全部记录）</button><small>截图不包含按钮菜单、登录弹窗和外部悬浮条。</small></div></div><button id="hw-christmas-toggle" class="hw-christmas-toggle" type="button" aria-pressed="false" title="开启或关闭圣诞装饰">🎄 装饰</button></div>
     </header>
     <section id="hw-global-player" class="hw-global-player" hidden data-noscreenshot aria-label="悬浮音乐播放器">
       <button type="button" id="hw-music-float" class="hw-music-float" aria-label="展开音乐播放器（可拖动）" aria-expanded="false" aria-controls="hw-music-panel" title="拖动爱心移动 · 点击展开播放器">
@@ -281,6 +283,7 @@ body.dark .account-danger{background:#281316!important;color:#ff8496!important}
       </div>
     </section>
         <div class="brand-line"><button id="brand-button" class="brand-link" type="button">《今日霍格沃茨不宜恋爱》</button></div>
+    <section id="hw-christmas-hero" class="hw-christmas-hero" hidden aria-label="圣诞装饰横幅"><div class="hw-christmas-hero-copy"><strong>Hogwarts:</strong><span>Not A Good Day for Love.</span><i aria-hidden="true"></i></div></section>
     <div id="notice" role="status" class="notice" hidden></div>
     <div id="content" aria-live="polite"><div class="loader">正在读取霍格沃茨时间线…</div></div>
   </main>
@@ -1406,12 +1409,58 @@ window.addEventListener('resize',()=>{
  if(hwMusicPersistent.pos)hwMusicApplyPos(hwMusicPersistent.pos.x,hwMusicPersistent.pos.y,true);
 });
 hwMusicRestorePos();
+
+/* Christmas decoration is optional. Audio remains in the existing floating heart. */
+const hwChristmas={on:false};
+try{hwChristmas.on=window.localStorage.getItem('hw-christmas-mode')==='on';}catch(error){}
+function hwChristmasTrack(){
+ const wanted='alliwantforchristmasisyou';
+ return cache.posts.find(p=>!p.parent_id&&p.audio_url
+  &&String(p.audio_title||'').toLowerCase().replace(/[^a-z0-9]/g,'')===wanted
+  &&String(p.audio_artist||'').toLowerCase().includes('mariah'))||null;
+}
+function hwChristmasSnow(){
+ const wrap=document.getElementById('hw-christmas-snow');
+ if(wrap.childElementCount)return;
+ const shapes=['❄','❅','✧','•'];
+ for(let n=0;n<35;n++){
+  const span=document.createElement('span');span.className='flake';span.textContent=shapes[n%shapes.length];
+  span.style.setProperty('--sx',((n*37+12)%98)+'%');
+  span.style.setProperty('--fs',(n%5===0?13:7+(n%4)*2)+'px');
+  span.style.setProperty('--dur',(10+(n*7)%13)+'s');
+  span.style.setProperty('--delay','-'+((n*11)%23)+'s');
+  span.style.setProperty('--drift',(((n*13)%49)-24)+'px');
+  span.style.setProperty('--op',(.35+(n%5)*.10).toFixed(2));
+  span.style.setProperty('--static-top',((n*17)%95)+'%');
+  wrap.append(span);
+ }
+}
+function hwChristmasSync(){
+ const on=hwChristmas.on;
+ document.body.classList.toggle('hw-christmas',on);
+ const btn=document.getElementById('hw-christmas-toggle');
+ if(btn){btn.setAttribute('aria-pressed',String(on));btn.textContent=on?'🎄 装饰 ✓':'🎄 装饰';}
+ document.getElementById('hw-christmas-snow').hidden=!on;
+ document.getElementById('hw-christmas-hero').hidden=!on||state.view!=='feed';
+ if(on)hwChristmasSnow();
+}
+function hwChristmasToggle(){
+ hwChristmas.on=!hwChristmas.on;
+ try{window.localStorage.setItem('hw-christmas-mode',hwChristmas.on?'on':'off');}catch(error){}
+ hwChristmasSync();
+ if(hwChristmas.on){
+  const song=hwChristmasTrack();
+  if(song)hwMusicPlayPost(song.id);
+  else toast('装饰已开启。请先在开发端音乐区上传 All I Want for Christmas Is You，之后点击装饰即可一键播放。');
+ }
+}
+document.getElementById('hw-christmas-toggle').addEventListener('click',hwChristmasToggle);
 function renderPage(){document.body.classList.toggle('dark',state.theme==='dark');const titleEl=$('page-title'),backEl=$('back-button'),secretEl=$('brand-secret'),navCurrent=$('nav-current'),identity=$('identity-card'),content=$('content');if(titleEl){if(state.view==='profile'){const p=state.profileKind==='character'?cache.characters.find(x=>x.id===state.profileId):cache.profiles.find(x=>x.id===state.profileId);const name=p?.name||p?.display_name||'个人资料';const count=cache.posts.filter(x=>profileAuthorMatches(x,state.profileKind,state.profileId)&&!x.parent_id&&visibleLocalePost(x)).length;titleEl.innerHTML=`<span class="profile-topbar-title"><strong>${E(name)}</strong><small>${count} 条帖子</small></span>`;}else titleEl.textContent=({feed:'首页',post:'帖子',explore:'探索',me:'我的主页',messages:'私信',bookmarks:'书签',unread:'未浏览动态'})[state.view]||'首页';}if(backEl)backEl.hidden=!['post','profile'].includes(state.view);
  document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===state.view));
  if(secretEl)secretEl.hidden=!state.bannerVisible;const brandLine=document.querySelector('.brand-line');if(brandLine)brandLine.hidden=state.view==='profile';
  const me=state.myProfile;if(navCurrent)navCurrent.innerHTML=`${avatar(me?.avatar_url,me?.display_name||'游客')}<span class="nav-user-name">${E(me?.display_name||'游客模式')}<br><small>${E(me?'@'+me.handle:'登录后可互动')}</small></span>`;
  if(identity)identity.innerHTML=me?`<h2>欢迎回来</h2><p>${E(me.display_name)} · @${E(me.handle)}</p><div style="display:flex;gap:7px;flex-wrap:wrap"><button class="small-outline" data-action="edit-me">编辑我的资料</button><button class="small-outline" data-action="sign-out">退出登录</button><button class="small-outline account-danger" data-action="delete-account">注销账号</button></div>`:`<h2>欢迎来到霍格沃茨</h2><p>游客直接看剧情，不用注册。要点赞、评论、私信时，编一个游戏账号和密码即可。<br><small>🎮 玩家登录与开发者后台独立，互不退出或覆盖。</small></p><button class="primary" data-action="login">🎮 游戏账号 / 游客</button>`;
- if(content)content.innerHTML=({feed:renderFeed,post:renderDetail,explore:renderExplore,profile:renderProfile,me:renderProfile,messages:renderMessages,bookmarks:renderBookmarks,unread:hwUnreadPage})[state.view]?.()||renderFeed();hwMusicSyncControls();hwClientDmDrawNav();hwWorldClockTick();
+ if(content)content.innerHTML=({feed:renderFeed,post:renderDetail,explore:renderExplore,profile:renderProfile,me:renderProfile,messages:renderMessages,bookmarks:renderBookmarks,unread:hwUnreadPage})[state.view]?.()||renderFeed();hwMusicSyncControls();hwChristmasSync();hwClientDmDrawNav();hwWorldClockTick();
  renderContactsPanel();renderCastSearch();
  const sc=$('chat-scroll');if(sc)sc.scrollTop=sc.scrollHeight;hwUnreadBadge();requestAnimationFrame(hwUnreadWatch);
 }
