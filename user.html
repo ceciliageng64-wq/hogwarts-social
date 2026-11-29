@@ -83,6 +83,48 @@ body.dark .message-layout .dm-delete-conversation{background:#40141d;color:#ffb4
 .hw-song-info .hw-song-artist{display:block;margin-top:2px;color:var(--sub);font-size:13px}
 .hw-song-player{width:100%;max-width:100%;display:block;margin-top:12px;height:42px}
 @media(max-width:600px){.hw-song-share{padding:10px}.hw-song-cover{width:62px;height:62px;flex-basis:62px}.hw-song-head{gap:10px}.hw-song-info strong{font-size:15px}}
+
+/* Persistent song player. Stays outside #content so SPA navigation never destroys its audio node. */
+.hw-global-player{position:sticky;top:var(--hw-music-top,58px);z-index:9;padding:8px 12px 0;margin:0 0 7px;min-width:0}
+.hw-global-player[hidden]{display:none!important}
+.hw-music-shell{position:relative;isolation:isolate;overflow:hidden;border-radius:16px;background:#335b70;color:#fff;box-shadow:0 7px 22px rgba(21,42,64,.16);border:1px solid rgba(255,255,255,.42);padding:11px 13px 9px}
+.hw-music-shell:before{content:'';position:absolute;z-index:-2;inset:0;background-image:linear-gradient(90deg,rgba(18,54,65,.85),rgba(27,91,140,.53)),url("./assets/images/daisy-player-bg.jpg");background-size:cover;background-position:center 41%;filter:saturate(1.13)}
+.hw-music-shell:after{content:'';position:absolute;z-index:-1;inset:0;background:rgba(36,80,105,.13);backdrop-filter:blur(3px);pointer-events:none}
+.hw-music-main{display:flex;align-items:center;gap:11px;min-width:0}
+.hw-music-cover{display:flex;align-items:center;justify-content:center;flex:0 0 52px;height:52px;width:52px;border-radius:10px;background:rgba(255,255,255,.25) url("./assets/images/daisy-player-bg.jpg") center/cover;color:#fff;font-size:27px;overflow:hidden}
+.hw-music-cover img{width:100%;height:100%;display:block;object-fit:cover}
+.hw-music-labels{flex:1 1 0;min-width:0;display:grid;gap:1px}
+.hw-music-labels strong{font-size:15px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.45}
+.hw-music-labels>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:rgba(255,255,255,.9)}
+.hw-music-labels .hw-music-eyebrow{font-size:10px;letter-spacing:.15px;color:rgba(255,255,255,.82)}
+.hw-music-actions{display:flex;align-items:center;flex:none;gap:3px}
+.hw-music-actions button{color:#fff;display:grid;place-items:center;cursor:pointer;flex:none;border:0;background:rgba(255,255,255,.09);width:30px;height:33px;border-radius:9px;font-size:12px;padding:0}
+.hw-music-actions button:disabled{opacity:.4;cursor:default}
+.hw-music-actions .hw-music-toggle{background:rgba(255,255,255,.24);border-radius:50%;height:42px;width:42px;font-weight:850;font-size:17px}
+.hw-music-actions .hw-music-close{width:23px;opacity:.85;font-size:21px;background:transparent;align-self:flex-start}
+.hw-music-actions button:not(:disabled):hover{background:rgba(255,255,255,.27)}
+.hw-music-seek{display:flex;align-items:center;gap:8px;margin-top:7px;color:rgba(255,255,255,.91);font-size:10px;font-variant-numeric:tabular-nums}
+.hw-music-seek span{flex:none;min-width:29px;text-align:center}
+.hw-music-seek input[type=range]{height:16px;flex:1;min-width:0;width:100%;padding:0;border:0;background:transparent;cursor:pointer;accent-color:#fff}
+#hw-global-audio{display:none!important}
+.hw-song-play-trigger{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);padding:7px 13px;margin-top:11px;font:inherit;font-weight:700;font-size:12px;cursor:pointer}
+.hw-song-play-trigger:hover{border-color:var(--btn);color:var(--btn)}
+.hw-song-play-trigger.hw-song-active{color:#1675b9;border-color:#93c7e7;background:color-mix(in srgb,var(--btn) 7%,var(--bg))}
+@media(max-width:600px){
+ .hw-global-player{padding:7px 9px 0;top:var(--hw-music-top,54px)}
+ .hw-music-shell{padding:9px 10px 7px;border-radius:14px}
+ .hw-music-main{gap:8px}
+ .hw-music-cover{flex-basis:44px;width:44px;height:44px;border-radius:8px}
+ .hw-music-labels strong{font-size:13px}
+ .hw-music-labels .hw-music-eyebrow{font-size:9px}
+ .hw-music-labels>span{font-size:11px}
+ .hw-music-actions{gap:1px}
+ .hw-music-actions button{width:23px;height:29px;font-size:10px}
+ .hw-music-actions .hw-music-toggle{width:35px;height:35px;font-size:14px}
+ .hw-music-actions .hw-music-close{width:18px;font-size:19px}
+ .hw-music-seek{margin-top:4px}
+}
+@media(max-width:360px){.hw-music-cover{flex-basis:39px;width:39px;height:39px}.hw-music-actions button{width:20px}.hw-music-actions .hw-music-toggle{width:32px;height:32px}.hw-music-shell{padding:8px}.hw-music-main{gap:6px}}
 </style>
 
 <style>
@@ -201,6 +243,26 @@ body.dark .account-danger{background:#281316!important;color:#ff8496!important}
       <div class="topbar-main"><button id="back-button" class="top-icon" aria-label="返回" hidden>‹</button><h1 id="page-title">首页</h1><span class="hw-world-clock" id="hw-world-clock" title="与现实时间同步的霍格沃茨日期">1993年</span></div>
       <div class="top-actions"><button class="icon-btn" id="theme-toggle" title="浅色/深色">◐</button><div class="hw-shot-wrap" data-noscreenshot><button class="small-outline hw-shot-launch" id="shot-toggle" aria-expanded="false" aria-controls="hw-shot-menu" type="button">📷 截图 ▾</button><div class="hw-shot-menu" id="hw-shot-menu" hidden><strong>选择截图范围</strong><button class="hw-shot-choice" id="shot-current" type="button">📄 当前内容（私信时只截当前对话）</button><button class="hw-shot-choice" id="shot-full" type="button">🖼️ 完整页面（含聊天列表与全部记录）</button><small>截图不包含按钮菜单、登录弹窗和外部悬浮条。</small></div></div></div>
     </header>
+    <section id="hw-global-player" class="hw-global-player" hidden aria-label="常驻音乐播放器">
+      <div class="hw-music-shell">
+        <div class="hw-music-main">
+          <div class="hw-music-cover" id="hw-music-cover" aria-hidden="true">♫</div>
+          <div class="hw-music-labels"><span class="hw-music-eyebrow">🎵 正在播放 · 切换帖子不中断</span><strong id="hw-music-title">音乐</strong><span id="hw-music-artist">歌手</span></div>
+          <div class="hw-music-actions">
+            <button type="button" id="hw-music-prev" aria-label="上一首" title="上一首">❮❮</button>
+            <button type="button" id="hw-music-toggle" class="hw-music-toggle" aria-label="暂停" title="暂停">❚❚</button>
+            <button type="button" id="hw-music-next" aria-label="下一首" title="下一首">❯❯</button>
+            <button type="button" id="hw-music-close" class="hw-music-close" aria-label="关闭音乐播放器" title="停止并关闭">×</button>
+          </div>
+        </div>
+        <div class="hw-music-seek">
+          <span id="hw-music-elapsed">0:00</span>
+          <input id="hw-music-progress" type="range" min="0" max="1000" step="1" value="0" aria-label="调整歌曲播放进度">
+          <span id="hw-music-duration">0:00</span>
+        </div>
+        <audio id="hw-global-audio" preload="metadata" playsinline></audio>
+      </div>
+    </section>
     <div class="brand-line"><button id="brand-button" class="brand-link" type="button">《今日霍格沃茨不宜恋爱》</button></div>
     <div id="notice" role="status" class="notice" hidden></div>
     <div id="content" aria-live="polite"><div class="loader">正在读取霍格沃茨时间线…</div></div>
@@ -995,7 +1057,7 @@ function musicShareCard(post){
  const cover=post.image_url?'<img class="hw-song-cover" loading="lazy" src="'+E(post.image_url)+'" alt="歌曲封面">':'<span class="hw-song-cover" aria-hidden="true">♫</span>';
  return '<section class="hw-song-share" aria-label="分享的歌曲">'
   +'<div class="hw-song-head">'+cover+'<div class="hw-song-info"><small>🎵 分享歌曲</small><strong>'+E(title)+'</strong><span class="hw-song-artist">'+E(artist)+'</span></div></div>'
-  +'<audio class="hw-song-player" controls preload="none" src="'+E(url)+'" aria-label="播放 '+E(title)+'">您的浏览器暂不支持音频播放。</audio></section>';
+  +'<button type="button" class="hw-song-play-trigger" data-action="music-play" data-id="'+E(post.id)+'" aria-label="播放 '+E(title)+'">▶ 播放这首歌</button></section>';
 }
 function postCard(post,opts={}){const a=authorOf(post),self=state.user&&post.author_kind==='user'&&post.user_id===state.user.id;const quote=post.quote_id&&postById(post.quote_id);const hwUnreadMarker=hwUnreadIsNew(post)?'<span class="hw-unread-dot" aria-label="未浏览"></span>':"";return `<article class="post" data-post-id="${E(post.id)}" data-hw-unread-id="${hwUnreadIsNew(post)?E(post.id):""}" style="${opts.depth?'padding-left:'+(10+Math.min(opts.depth,4)*11)+'px':''}">
  ${authorLink(a)}<div class="post-body"><div class="author"><strong data-action="profile" data-kind="${a.kind}" data-id="${E(a.id)}">${E(a.name)}</strong>${authorBadge(a)}<span class="handle">@${E(a.handle)} · ${E(hwStoryLabel(post))}</span>${hwUnreadMarker}${a.kind==='character'&&!isRandomCommenter(a)?`<button class="post-dm-shortcut" data-action="start-dm" data-id="${E(a.id)}" title="给 ${E(a.name)} 发私信">✉ 私信</button>`:''}</div>
@@ -1123,12 +1185,128 @@ function renderMessages(){if(!state.user)return `<div class="empty"><strong>你�
  const chat=selected?`<div class="chat-header"><div class="dm-header-info">${E(other?.name||'角色')} ${authorBadge(other||{})}<small class="muted">仅你与角色的私信 · 私人会话</small></div><button type="button" class="dm-delete-conversation" data-action="dm-delete-conversation" data-id="${E(selected.id)}" title="点击一次永久删除当前整段会话">🗑 删除会话</button></div><div class="chat-scroll" id="chat-scroll">${msgs.length?msgs.map(m=>{const mine=m.sender_kind==='user';return `<div class="bubble ${mine?'mine':''}">${m.recalled?'<em>消息已撤回</em>':`${mentionLink(m.body||'')}${m.image_resolved?`<img crossorigin="anonymous" src="${E(m.image_resolved)}" alt="私信配图">`:''}`}<small>${humanTime(m.created_at)} ${mine&&!m.recalled?`<button data-action="dm-recall" data-id="${E(m.id)}">撤回</button>`:''}</small></div>`}).join(''):'<div class="empty">这里还没有消息，开始聊天吧。</div>'}</div><div class="message-compose"><label for="user-message-file" title="添加私信图片">🖼</label><textarea id="message-body" class="message-input" rows="2" placeholder="发送私信…"></textarea><button class="primary" data-action="dm-send">发送</button></div><div id="dm-attachment-text" class="muted" style="font-size:12px;padding:0 12px 7px"></div>`:`<div class="empty"><strong>你的私信</strong><p style="margin:10px 0 0">从右侧「人物联系人」或「探索」点“发私信”，这里就会显示对话。</p></div>`;
  return `<div class="message-layout">${sidebar}<div class="conversation-view">${chat}</div></div>`;
 }
+
+/* Single permanent HTMLAudioElement. Never recreated by renderPage, navigate, or realtime refresh. */
+const hwMusicPersistent={
+ currentId:'',lastError:''
+};
+const hwMusicUI={
+ root:document.getElementById('hw-global-player'),
+ audio:document.getElementById('hw-global-audio'),
+ toggle:document.getElementById('hw-music-toggle'),
+ progress:document.getElementById('hw-music-progress')
+};
+function hwMusicClock(t){
+ if(!Number.isFinite(t)||t<0)return '0:00';
+ const n=Math.floor(t);
+ return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+}
+function hwMusicTracks(){
+ return cache.posts.filter(p=>!p.parent_id&&/^https:\/\//i.test(String(p.audio_url||''))&&visibleLocalePost(p)&&isPublicCastPost(p)&&hwStoryStamp(p)<=hwWorldNow()+1000).sort(hwStorySort);
+}
+function hwMusicSyncCardButtons(){
+ const playing=!hwMusicUI.audio.paused&&!hwMusicUI.audio.ended;
+ for(const button of document.querySelectorAll('#content .hw-song-play-trigger')){
+  const current=button.dataset.id===hwMusicPersistent.currentId;
+  button.classList.toggle('hw-song-active',current);
+  button.textContent=current?(playing?'❚❚ 正在播放':'▶ 继续播放'):'▶ 播放这首歌';
+  button.setAttribute('aria-pressed',String(current&&playing));
+ }
+}
+function hwMusicSyncControls(){
+ const a=hwMusicUI.audio,hasTrack=!!hwMusicPersistent.currentId,playing=hasTrack&&!a.paused&&!a.ended;
+ hwMusicUI.toggle.textContent=playing?'❚❚':'▶';
+ hwMusicUI.toggle.setAttribute('aria-label',playing?'暂停音乐':'播放音乐');
+ hwMusicUI.toggle.title=playing?'暂停':'播放';
+ const duration=Number.isFinite(a.duration)?a.duration:0;
+ document.getElementById('hw-music-elapsed').textContent=hwMusicClock(a.currentTime);
+ document.getElementById('hw-music-duration').textContent=hwMusicClock(duration);
+ hwMusicUI.progress.value=duration?String(Math.min(1000,Math.round(a.currentTime/duration*1000))):'0';
+ hwMusicUI.progress.disabled=!duration;
+ const tracks=hwMusicTracks(),index=tracks.findIndex(p=>p.id===hwMusicPersistent.currentId);
+ for(const name of ['prev','next']){
+  const button=document.getElementById('hw-music-'+name);
+  button.disabled=tracks.length<2||index<0;
+ }
+ hwMusicSyncCardButtons();
+}
+function hwMusicUsePost(post){
+ if(!post||!/^https:\/\//i.test(String(post.audio_url||'')))return false;
+ if(hwMusicPersistent.currentId!==post.id||hwMusicUI.audio.src!==post.audio_url){
+  hwMusicPersistent.currentId=post.id;
+  hwMusicUI.audio.src=post.audio_url;
+  document.getElementById('hw-music-title').textContent=post.audio_title||'未命名歌曲';
+  document.getElementById('hw-music-artist').textContent=post.audio_artist||'未知歌手';
+  const artwork=document.getElementById('hw-music-cover');
+  artwork.textContent=post.image_url?'':'♫';
+  if(post.image_url){
+   const img=document.createElement('img');img.src=post.image_url;img.alt='';
+   artwork.replaceChildren(img);
+  }
+ }
+ hwMusicUI.root.hidden=false;
+ hwMusicSyncControls();
+ return true;
+}
+function hwMusicPlayPost(id){
+ const post=cache.posts.find(p=>p.id===id);
+ if(!post||!hwMusicUsePost(post))return;
+ // This is called synchronously from a user click, so autoplay restrictions are respected.
+ const result=hwMusicUI.audio.play();
+ if(result&&typeof result.catch==='function')result.catch(e=>{
+  console.warn('音乐播放失败',e);
+  toast('暂时无法播放这首歌曲，请检查网络或 MP3 文件。');
+  hwMusicSyncControls();
+ });
+}
+function hwMusicToggle(){
+ if(!hwMusicPersistent.currentId)return;
+ if(hwMusicUI.audio.paused){const p=hwMusicUI.audio.play();p?.catch?.(()=>toast('无法继续播放音频，请重试。'));}
+ else hwMusicUI.audio.pause();
+}
+function hwMusicStep(direction){
+ const tracks=hwMusicTracks();
+ if(tracks.length<2)return;
+ const i=tracks.findIndex(p=>p.id===hwMusicPersistent.currentId);
+ if(i<0)return;
+ hwMusicPlayPost(tracks[(i+direction+tracks.length)%tracks.length].id);
+}
+function hwMusicClose(){
+ hwMusicUI.audio.pause();
+ hwMusicUI.audio.removeAttribute('src');
+ hwMusicUI.audio.load();
+ hwMusicPersistent.currentId='';
+ hwMusicUI.root.hidden=true;
+ hwMusicSyncControls();
+}
+function hwMusicStickyOffset(){
+ const topbar=document.querySelector('#captureMain > .topbar');
+ if(topbar)hwMusicUI.root.style.setProperty('--hw-music-top',Math.ceil(topbar.getBoundingClientRect().height)+'px');
+}
+hwMusicUI.toggle.addEventListener('click',hwMusicToggle);
+document.getElementById('hw-music-prev').addEventListener('click',()=>hwMusicStep(-1));
+document.getElementById('hw-music-next').addEventListener('click',()=>hwMusicStep(1));
+document.getElementById('hw-music-close').addEventListener('click',hwMusicClose);
+hwMusicUI.progress.addEventListener('input',e=>{
+ const duration=hwMusicUI.audio.duration;
+ if(Number.isFinite(duration)&&duration>0)hwMusicUI.audio.currentTime=Number(e.target.value)/1000*duration;
+});
+for(const type of ['play','pause','timeupdate','durationchange','loadedmetadata','ended','emptied'])hwMusicUI.audio.addEventListener(type,hwMusicSyncControls);
+hwMusicUI.audio.addEventListener('error',()=>{
+ if(!hwMusicUI.audio.getAttribute('src'))return;
+ console.warn('播放音频出错',hwMusicUI.audio.error);
+ toast('这首音频暂时无法加载。');
+ hwMusicSyncControls();
+});
+window.addEventListener('resize',hwMusicStickyOffset);
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(hwMusicStickyOffset).observe(document.querySelector('#captureMain > .topbar'));
+hwMusicStickyOffset();
 function renderPage(){document.body.classList.toggle('dark',state.theme==='dark');const titleEl=$('page-title'),backEl=$('back-button'),secretEl=$('brand-secret'),navCurrent=$('nav-current'),identity=$('identity-card'),content=$('content');if(titleEl){if(state.view==='profile'){const p=state.profileKind==='character'?cache.characters.find(x=>x.id===state.profileId):cache.profiles.find(x=>x.id===state.profileId);const name=p?.name||p?.display_name||'个人资料';const count=cache.posts.filter(x=>profileAuthorMatches(x,state.profileKind,state.profileId)&&!x.parent_id&&visibleLocalePost(x)).length;titleEl.innerHTML=`<span class="profile-topbar-title"><strong>${E(name)}</strong><small>${count} 条帖子</small></span>`;}else titleEl.textContent=({feed:'首页',post:'帖子',explore:'探索',me:'我的主页',messages:'私信',bookmarks:'书签',unread:'未浏览动态'})[state.view]||'首页';}if(backEl)backEl.hidden=!['post','profile'].includes(state.view);
  document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===state.view));
  if(secretEl)secretEl.hidden=!state.bannerVisible;const brandLine=document.querySelector('.brand-line');if(brandLine)brandLine.hidden=state.view==='profile';
  const me=state.myProfile;if(navCurrent)navCurrent.innerHTML=`${avatar(me?.avatar_url,me?.display_name||'游客')}<span class="nav-user-name">${E(me?.display_name||'游客模式')}<br><small>${E(me?'@'+me.handle:'登录后可互动')}</small></span>`;
  if(identity)identity.innerHTML=me?`<h2>欢迎回来</h2><p>${E(me.display_name)} · @${E(me.handle)}</p><div style="display:flex;gap:7px;flex-wrap:wrap"><button class="small-outline" data-action="edit-me">编辑我的资料</button><button class="small-outline" data-action="sign-out">退出登录</button><button class="small-outline account-danger" data-action="delete-account">注销账号</button></div>`:`<h2>欢迎来到霍格沃茨</h2><p>游客直接看剧情，不用注册。要点赞、评论、私信时，编一个游戏账号和密码即可。<br><small>🎮 玩家登录与开发者后台独立，互不退出或覆盖。</small></p><button class="primary" data-action="login">🎮 游戏账号 / 游客</button>`;
- if(content)content.innerHTML=({feed:renderFeed,post:renderDetail,explore:renderExplore,profile:renderProfile,me:renderProfile,messages:renderMessages,bookmarks:renderBookmarks,unread:hwUnreadPage})[state.view]?.()||renderFeed();hwClientDmDrawNav();hwWorldClockTick();
+ if(content)content.innerHTML=({feed:renderFeed,post:renderDetail,explore:renderExplore,profile:renderProfile,me:renderProfile,messages:renderMessages,bookmarks:renderBookmarks,unread:hwUnreadPage})[state.view]?.()||renderFeed();hwMusicSyncControls();hwClientDmDrawNav();hwWorldClockTick();
  renderContactsPanel();renderCastSearch();
  const sc=$('chat-scroll');if(sc)sc.scrollTop=sc.scrollHeight;hwUnreadBadge();requestAnimationFrame(hwUnreadWatch);
 }
@@ -1512,7 +1690,7 @@ async function deleteMyAccount(){
  }
 }
 async function handleAction(action,el){const id=el.dataset.id;
- switch(action){case 'mention-choose':hwMentionChoose(el.dataset.kind,id);break;case 'mention-open':await hwOpenMention(id);break;case 'unread-open':hwOpenUnread(id);break;case 'ambient-open':hwAmbientMarkRead(el.dataset.ambientKey);hwUnreadReturn=true;navigate('post',{id});break;case 'login':showAuth();break;case 'sign-out':await H.signOut();toast('已退出');break;case 'delete-account':await deleteMyAccount();break;case 'post':navigate('post',{id});break;case 'profile':if(el.dataset.kind==='character'&&/^legacy_commenter_/i.test(String(id)))break;navigate('profile',{id,kind:el.dataset.kind});break;case 'like':await toggleLike(id);break;case 'bookmark':await toggleBookmark(id);break;case 'follow':await toggleFollow(id);break;case 'follow-user':await togglePlayerFollow(id);break;case 'reply':if(!needAuth())return;navigate('post',{id,replyTo:id});break;case 'repost':await repost(id);break;case 'delete':await deletePost(id);break;case 'submit-post':await submitPost(el.dataset.parent||'');break;
+ switch(action){case 'mention-choose':hwMentionChoose(el.dataset.kind,id);break;case 'mention-open':await hwOpenMention(id);break;case 'unread-open':hwOpenUnread(id);break;case 'ambient-open':hwAmbientMarkRead(el.dataset.ambientKey);hwUnreadReturn=true;navigate('post',{id});break;case 'login':showAuth();break;case 'sign-out':await H.signOut();toast('已退出');break;case 'delete-account':await deleteMyAccount();break;case 'post':navigate('post',{id});break;case 'music-play':hwMusicPlayPost(id);break;case 'profile':if(el.dataset.kind==='character'&&/^legacy_commenter_/i.test(String(id)))break;navigate('profile',{id,kind:el.dataset.kind});break;case 'like':await toggleLike(id);break;case 'bookmark':await toggleBookmark(id);break;case 'follow':await toggleFollow(id);break;case 'follow-user':await togglePlayerFollow(id);break;case 'reply':if(!needAuth())return;navigate('post',{id,replyTo:id});break;case 'repost':await repost(id);break;case 'delete':await deletePost(id);break;case 'submit-post':await submitPost(el.dataset.parent||'');break;
  case 'toggle-dm-contacts':state.showAllDMContacts=!state.showAllDMContacts;renderPage();break;case 'toggle-contacts':state.showAllContacts=!state.showAllContacts;renderContactsPanel();break;case 'profile-tab':state.profileTab=el.dataset.tab||'posts';renderPage();break;case 'edit-me':if(!needAuth())return;navigate('me');state.editingProfile=true;renderPage();break;case 'edit-profile':if(!needAuth())return;state.editingProfile=true;renderPage();break;case 'cancel-profile':state.editingProfile=false;renderPage();break;case 'upload-avatar':$('user-avatar-file').click();break;case 'upload-cover':$('user-cover-file').click();break;
  case 'start-dm':await startConversation(id);break;case 'dm-delete-conversation':await deleteConversation(id);break;case 'dm-select':state.dmConversationId=id;hwClientDmMarkRead(id);renderPage();break;case 'dm-send':await sendMessage();break;case 'dm-recall':await recallMessage(id);break;
  default:break;
