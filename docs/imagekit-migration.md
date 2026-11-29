@@ -1,0 +1,119 @@
+# 霍格沃茨 ImageKit 零付费媒体迁移（安全准备分支）
+
+状态：**仅迁移准备；没有启用 ImageKit；没有修改数据库媒体 URL；没有删除任何生产文件。**
+生产站点继续运行在 main 分支，原有 Supabase Auth / Postgres / Storage 保持不变。
+
+## 目前经过只读审计的库存（2026-11-30）
+
+- Supabase Auth 玩家：37；帖子和评论：1,074。
+- hw-public：2,335 个文件，约 183.26 MiB。
+- hw-audio：3 个文件，约 27.09 MiB。
+- hw-private：0 个文件（早前已按要求取消私聊，不参与迁移）。
+- 数据库核心字段直接引用约 301 个不同公开图像文件；剩余的文件**不能据此判定为无用**。
+- public.hw_site_settings 的 JSON 内容还包含旧媒体 URL，后续须替换；帖子 metrics 也可能包含截图/引用图片快照。
+- 原音乐入口散布于 assets/js/dev-music-library.js 和 assets/js/cloud-admin.js，未来改上传路径不能遗漏。
+- 客户端 user.html 自带 HWCloud 实现；开发端 assets/js/cloud-client.js 有另一份 HWCloud 实现，两份上传代码最终必须一起切换。
+
+## 不付费的边界
+
+仅使用 ImageKit 的 **Complete Media Processing + DAM / Forever free（$0）**，不是 DAM-only 套餐。官方列出 20 GB/月媒体带宽、3 GB 存储；达到对应上限会停止媒体分发/新文件上传；ImageKit 月度额度每个公历月 1 日重置。不要绑定信用卡、开通 Lite/Pro 或启用可能计费的付费功能。官方网址：https://imagekit.io/plans/
+
+Supabase 仍存在 **数据库流量、Auth、Realtime** 的独立免费限额，媒体迁移不保证整个项目绝对不停机；应用层面应监控 Supabase Usage。
+
+## 目前安全地完成的事情
+
+1. 建立单独的 GitHub 迁移分支，不修改 main。
+2. 准备只读库存导出与原始媒体二进制备份工具 tools/imagekit/backup.mjs。
+3. 准备导入 ImageKit 的断点续传映射工具 tools/imagekit/import.mjs。
+4. 准备仅生成 SQL、不自动执行的工具 tools/imagekit/prepare-sql.mjs。
+5. 把 .imagekit-backup/ 和 .env 等敏感目录加入 .gitignore。
+
+**重要：备份程序尚未运行、原文件尚未复制。不能把这些工具的存在误认为已经有完整备份。**
+
+## 需要的账户操作（唯一需要本人手动完成的前置步骤）
+
+1. 自行在 https://imagekit.io/plans/ 开设 Forever free 账户，确认后台实际显示 $0。
+2. 在 ImageKit Developer Options → API Keys 里找 **URL Endpoint**、**Public Key** 和 **Private Key**。
+3. Private Key 绝不能发到聊天、提交 GitHub、上传到网站前端，之后只在本机环境或 Supabase Edge Function Secrets 中保存。Public Key 和 URL Endpoint 可以用于客户端配置。
+4. 首次先人工上传一张不涉及隐私的测试图，确认免费账户能正常分发图片、不会收费。
+
+## 迁移操作顺序（Node.js 20+；在本机执行）
+
+所有操作都从 GitHub 仓库根目录执行。下文出现的变量值请在**本机私密终端**中填写；不要把真实 API 密钥保存在脚本文件或公开仓库中。
+
+### A. 完整媒体备份（不会修改源文件）
+
+配置 SUPABASE_SERVICE_ROLE_KEY、SUPABASE_URL 环境变量。Service Role Key 只能在私密的本地终端使用，绝不能交给 GitHub Pages。
+
+依次执行：
+
+    node tools/imagekit/backup.mjs inventory
+    node tools/imagekit/backup.mjs backup
+    node tools/imagekit/backup.mjs verify
+
+备份会保存在 .imagekit-backup/，包括 inventory.json、backup-checksums.json 和 files/ 下的真实原始文件。注意：保存源图片字节需要约 210 MiB 以上的磁盘可用空间；建议保留额外余量。
+
+备份完成后再重新执行一次 inventory 核对迁移期间是否有新上传。如果有变化，重新执行 backup 和 verify。任何阶段失败应停止，不可进入切换。
+
+### B. 导入 ImageKit（只复制，不修改数据库）
+
+配置 IMAGEKIT_PRIVATE_KEY、IMAGEKIT_URL_ENDPOINT（格式通常是 https://ik.imagekit.io/<账户标识>）。
+
+先查状态：
+
+    node tools/imagekit/import.mjs status
+
+再执行复制：
+
+    node tools/imagekit/import.mjs upload
+    node tools/imagekit/import.mjs verify
+
+每个成功导入会立刻写入私有 imagekit-map.json（原对象、文件 ID、新 URL、大小和 SHA-256），中断后可以继续，不会有意覆盖目标已存在的文件。碰到大小不匹配、限额或认证失败就停止。
+
+验证程序目前核对**本地备份的 SHA-256 + 上传 API 返回的文件 ID/文件大小**；它**并未下载和重新哈希所有 ImageKit CDN 对象**。数据库切换前仍须抽查有代表性的图片和 MP3 在 CDN 的实际访问效果。
+
+### C. 准备数据库切换 SQL（只生成，不运行）
+
+在 B 完成并通过后运行：
+
+    node tools/imagekit/prepare-sql.mjs
+
+生成私有文件：
+
+- .imagekit-backup/apply-urls.sql：按精确旧 URL 更新帖子、用户头像、人物头像、音乐及已知 JSON 字段。
+- .imagekit-backup/rollback-urls.sql：相反方向的地址回滚。
+
+**两个文件都不能自动执行。** 必须先对数据库（含 auth.users 和相关业务表）单独做好可恢复备份，在测试环境检查 SQL、核对引用、验证新旧 URL 后才能执行。不要在迁移前的数据库备份尚未完成时更改任何 URL。
+
+### D. 最后才切换线上上传入口
+
+仍需新增并上线**经过身份认证和配额/速率限制**的 ImageKit 上传授权服务。Private Key 应放在 Supabase Edge Function Secrets，不能在浏览器中；不要开放匿名签名服务。
+
+同时检查下列入口：
+
+- user.html：玩家头像、封面、图文帖子及评论图片。
+- assets/js/cloud-client.js：开发端通用图片上传。
+- assets/js/cloud-admin.js：开发者角色帖子、音乐贴和封面。
+- assets/js/dev-music-library.js：独立音乐库的 MP3 / 封面。
+- assets/js/cloud-admin.js 的同步缓存 hw-cloud-uploaded-images-v1：未来防止同步覆盖已迁移 URL。
+- user.html / index.html 注册的 hw-media-sw.js：浏览器缓存目前只缓存 hw-public，最终要适配 ImageKit 新 URL。
+- 截图、大图预览、音乐播放、分享、圣诞模式：测试全部正常。
+
+切换上传服务的**启用开关默认关闭**，若 ImageKit 不可用，不能产生损坏的新数据库引用；绝不可将上传失败伪装为发布成功。
+
+## 上线验收清单
+
+- 完整源文件库存与备份哈希核验通过，文件总数与迁移开始时一致；新文件在过渡期单独捕获。
+- ImageKit 上传响应的文件 ID、原始大小逐一对应，关键图片/GIF/MP3 的实际 CDN 内容可以访问。
+- 全部新旧媒体 URL 映射独立备份（至少两份，且均非公开 GitHub 仓库）。
+- Supabase Auth 的 37 个注册用户、原帖与评论、点赞、关注关系没有被删除或重置。
+- 新玩家注册、发图、编辑头像/封面、开发者发帖与上传音乐都通过端到端测试。
+- 手机及电脑上的长图、截图、播放器、圣诞装饰和暗/亮色 UI 均正常。
+- 图片/音频不再反复从 Supabase hw-public / hw-audio 读取，观察两个服务的 Usage。
+- 至少经过一段稳定观察期才考虑清理旧 Supabase 文件；未获新一轮删除授权前**绝不删除**。
+
+## 恢复策略
+
+如果 URL 切换造成显示问题，首先停止新媒体写入并保留新发布数据，检查具体失败引用；通过事先生成的旧/新映射执行有条件回滚。切忌直接恢复一份旧数据库快照覆盖迁移期间玩家的新帖子或账号。
+
+本分支只是安全准备；**没有 ImageKit 账户、没有私钥、没有备份就不进行生产切换**。
