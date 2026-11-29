@@ -1445,8 +1445,16 @@ function hwMusicUsePost(post,deferAudioSource=false){
 // The first explicit Play click asks the service worker to save the complete
 // public MP3. Later plays/reloads use Cache Storage and avoid another media GET.
 async function hwMusicCacheAudio(url){
- const worker=navigator.serviceWorker?.controller;
- if(!worker||!('MessageChannel' in window))return null;
+ const serviceWorker=navigator.serviceWorker;
+ if(!serviceWorker||!('MessageChannel' in window))return null;
+ let worker=serviceWorker.controller;
+ if(!worker){
+  try{
+   await Promise.race([serviceWorker.ready,new Promise(resolve=>setTimeout(resolve,1800))]);
+   worker=serviceWorker.controller;
+  }catch{}
+ }
+ if(!worker)return null;
  try{navigator.storage?.persist?.().catch(()=>{})}catch{}
  return new Promise(resolve=>{
   const channel=new MessageChannel();let ready=false,settled=false,readyTimer=0,workTimer=0;
