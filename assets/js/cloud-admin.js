@@ -566,7 +566,14 @@ window.hwDevCloudFeed={
  refresh:()=>v32Reload()
 };
 
-async function v32Reload(){if(!admin)return;const[posts,people,users,cast]=await Promise.all([u().from('hw_posts').select('*').order('story_at',{ascending:false}).limit(3000),u().from('hw_characters').select('id,name,handle,avatar_url,badge_type').limit(1000),u().from('hw_profiles').select('id,display_name,handle,avatar_url,cover_url,bio,location,joined_label,badge_type').limit(1000),u().from('hw_site_settings').select('value').eq('key','public_cast_ids').maybeSingle()]);for(const x of [posts,people,users,cast])if(x.error)throw x.error;v32.castIds=new Set(Array.isArray(cast.data?.value)?cast.data.value.map(String):[]);v32.posts=posts.data||[];v32.people=new Map((people.data||[]).map(x=>[x.id,x]));window.hwFixedRandomPoolImport?.(people.data||[]);v32.users=new Map((users.data||[]).map(x=>[x.id,x]));hwMusicRefreshAuthors();hwMusicRefreshPublished();v32RenderPostList();v32RenderDetail();hwCloudRenderStoryList();window.dispatchEvent(new Event('hw-dev-cloud-refreshed'));if(!v33RenderAllPosts()&&!$('v33-feed')?.contains(document.activeElement))v33RefreshView();}
+let v32ReloadInFlight=null;
+async function v32Reload(){
+ if(!admin)return;
+ if(v32ReloadInFlight)return v32ReloadInFlight;
+ const task=(async()=>{const[posts,people,users,cast]=await Promise.all([u().from('hw_posts').select('*').order('story_at',{ascending:false}).limit(3000),u().from('hw_characters').select('id,name,handle,avatar_url,badge_type').limit(1000),u().from('hw_profiles').select('id,display_name,handle,avatar_url,cover_url,bio,location,joined_label,badge_type').limit(1000),u().from('hw_site_settings').select('value').eq('key','public_cast_ids').maybeSingle()]);for(const x of [posts,people,users,cast])if(x.error)throw x.error;v32.castIds=new Set(Array.isArray(cast.data?.value)?cast.data.value.map(String):[]);v32.posts=posts.data||[];v32.people=new Map((people.data||[]).map(x=>[x.id,x]));window.hwFixedRandomPoolImport?.(people.data||[]);v32.users=new Map((users.data||[]).map(x=>[x.id,x]));hwMusicRefreshAuthors();hwMusicRefreshPublished();v32RenderPostList();v32RenderDetail();hwCloudRenderStoryList();window.dispatchEvent(new Event('hw-dev-cloud-refreshed'));if(!v33RenderAllPosts()&&!$('v33-feed')?.contains(document.activeElement))v33RefreshView();})();
+ v32ReloadInFlight=task;
+ try{return await task}finally{if(v32ReloadInFlight===task)v32ReloadInFlight=null}
+}
 $('hwTimelineRefresh').onclick=()=>v32Reload().catch(e=>status('读取帖子失败：'+H.errMsg(e)));
 $('hwTimelineFilter').onchange=v32RenderPostList;
 $('hwTimelineItems').onclick=e=>{const b=e.target.closest('[data-v32-open]');if(!b)return;v32.selected=b.dataset.v32Open;v32RenderPostList();v32RenderDetail();};
@@ -1040,8 +1047,21 @@ async function renderAuth(){await H.ready;
 }
 H.onAuth(()=>renderAuth());
 // Keep the unified timeline in step with new player posts and comments.
-if(H.client)H.client.channel('hw-v32-post-monitor').on('postgres_changes',{event:'*',schema:'public',table:'hw_posts'},()=>{if(admin)v32Reload().catch(console.warn)}).on('postgres_changes',{event:'*',schema:'public',table:'hw_characters'},()=>{if(admin)v32Reload().catch(console.warn)}).subscribe();
-window.addEventListener('focus',()=>{if(admin)v32Reload().catch(console.warn)});
+// Realtime bursts are coalesced; a single post should not download 1,000+ rows repeatedly.
+let v32AutoReloadTimer=0,v32LastFocusReloadAt=0;
+function v32ScheduleAutoReload(){
+ if(!admin||document.hidden)return;
+ clearTimeout(v32AutoReloadTimer);
+ v32AutoReloadTimer=setTimeout(()=>v32Reload().catch(console.warn),800);
+}
+if(H.client)H.client.channel('hw-v32-post-monitor')
+ .on('postgres_changes',{event:'*',schema:'public',table:'hw_posts'},v32ScheduleAutoReload)
+ .on('postgres_changes',{event:'*',schema:'public',table:'hw_characters'},v32ScheduleAutoReload)
+ .subscribe();
+window.addEventListener('focus',()=>{
+ if(!admin||Date.now()-v32LastFocusReloadAt<30000)return;
+ v32LastFocusReloadAt=Date.now();v32ScheduleAutoReload();
+});
 })();
 
 
