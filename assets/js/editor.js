@@ -3436,7 +3436,7 @@ function hwRepairSwappedAdrianTemplate(){
 /* V39.9 safe patch: developer home follows the player timeline, without changing DM routing. */
 let hwDevFeedPage='', hwDevFeedFocus='', hwDevFeedExpanded='', hwDevLastDeletedPost=null;
 const hwDevPrevRender=render;
-window.addEventListener('hw-dev-cloud-refreshed',()=>{if(state.clientMode==='developer'&&['home','player-profile'].includes(hwDevFeedPage))render()});
+window.addEventListener('hw-dev-cloud-refreshed',()=>{if(state.clientMode!=='developer')return;if(['home','player-profile'].includes(hwDevFeedPage))render();else if(!hwDevFeedPage)hwDevMusicRefreshGallery();});
 function hwDevFeedEdit(ref){
   hwDevFeedPage='';
   if(!ref||ref.type==='main'){hwChoosePost(null);}
@@ -3969,22 +3969,106 @@ function hwDevCloudMetrics(post){
   +fields.map(([key,label])=>'<label>'+label+'<input data-cloud-metric="'+key+'" value="'+esc(String(post.metrics?.[key]??'0'))+'" style="display:block;width:100%;padding:7px;border:1px solid #bdc6cb;border-radius:8px;background:var(--surface);color:var(--ink)"></label>').join('')+'</div>'
   +'<button type="button" data-hw-dev-feed="cloud-save-metrics" data-id="'+esc(post.id)+'">保存互动数字</button></section>';
 }
-function hwDevCloudCard(post,detail=false){
+
+/* V42: show cloud song posts in the ordinary developer previews, with direct inline editing. */
+let hwDevMusicEditingId='';
+const hwDevMusicDrafts=new Map();
+function hwDevMusicDraft(post){
+ let d=hwDevMusicDrafts.get(post.id);
+ if(!d){
+  d={title:post.audio_title||'',artist:post.audio_artist||'',body:post.body||'',characterId:post.character_id,coverFile:null,audioFile:null,coverPreview:'',audioPreview:''};
+  hwDevMusicDrafts.set(post.id,d);
+ }
+ return d;
+}
+function hwDevMusicDiscard(id){
+ const draft=hwDevMusicDrafts.get(id);
+ if(draft?.coverPreview)URL.revokeObjectURL(draft.coverPreview);
+ if(draft?.audioPreview)URL.revokeObjectURL(draft.audioPreview);
+ hwDevMusicDrafts.delete(id);
+ if(hwDevMusicEditingId===id)hwDevMusicEditingId='';
+}
+function hwDevMusicEditForm(post){
+ const draft=hwDevMusicDraft(post),id=esc(post.id);
+ const authors=(window.hwDevCloudFeed?.characters()||[]).filter(p=>!p.hwRandom);
+ const choices=authors.map(p=>'<option value="'+esc(p.id)+'" '+(String(p.id)===String(draft.characterId)?'selected':'')+'>'+esc(p.name)+' (@'+esc(p.handle||'')+')</option>').join('');
+ const pic=draft.coverPreview||post.image_url||'';
+ return '<form class="hw-dev-music-editor" data-hw-dev-music-editor="'+id+'" style="margin-top:12px;padding:13px;border:1px solid var(--accent,#1d9bf0);border-radius:13px;background:var(--surface);color:var(--ink)">'
+  +'<strong style="display:block;font-size:15px;margin-bottom:11px">✎ 直接编辑已分享的音乐</strong>'
+  +'<label class="hw-dev-music-field">发布人物<select data-hw-dev-music-field="characterId">'+choices+'</select></label>'
+  +'<label class="hw-dev-music-field">歌曲名称<input type="text" maxlength="180" data-hw-dev-music-field="title" value="'+esc(draft.title)+'"></label>'
+  +'<label class="hw-dev-music-field">歌手 / 乐队<input type="text" maxlength="180" data-hw-dev-music-field="artist" value="'+esc(draft.artist)+'"></label>'
+  +'<label class="hw-dev-music-field">帖子配文<textarea rows="3" maxlength="12000" data-hw-dev-music-field="body">'+esc(draft.body)+'</textarea></label>'
+  +'<label class="hw-dev-music-field">更换歌曲封面（可选）<input type="file" data-hw-dev-music-file="cover" accept="image/jpeg,image/png,image/webp,image/gif"></label>'
+  +(pic?'<img src="'+esc(pic)+'" alt="歌曲封面预览" style="display:block;width:105px;height:105px;object-fit:cover;border-radius:11px;margin:8px 0">':'<small style="display:block;opacity:.7">尚未添加歌曲封面</small>')
+  +(draft.coverFile?'<small style="display:block;opacity:.8;margin-bottom:8px">待上传封面：'+esc(draft.coverFile.name)+'</small>':'')
+  +'<label class="hw-dev-music-field">更换 MP3（可选，不选则保留现有音乐）<input type="file" data-hw-dev-music-file="audio" accept=".mp3,audio/mpeg"></label>'
+  +(draft.audioFile?'<small style="display:block;opacity:.8">待上传音频：'+esc(draft.audioFile.name)+'</small><audio controls preload="metadata" src="'+esc(draft.audioPreview)+'" style="width:100%;margin:6px 0 9px"></audio>':'')
+  +'<small style="display:block;opacity:.75;margin:8px 0">保存将直接修改原帖子，不会重发帖子或清空评论、点赞和播放地址（除非更换 MP3）。</small>'
+  +'<div class="hw-dev-music-form-actions"><button type="button" data-hw-dev-music="cancel" data-id="'+id+'">取消</button><button type="button" data-hw-dev-music="save" data-id="'+id+'" class="hw-dev-music-save">保存修改</button></div>'
+  +'<div class="hw-dev-music-error" role="status" aria-live="polite"></div>'
+  +'</form>';
+}
+function hwDevMusicGallery(){
+ if(state.clientMode!=='developer'||hwDevFeedPage)return '';
+ const isProfile=state.viewMode==='profile';
+ if(state.viewMode!=='thread'&&!isProfile)return '';
+ if(isProfile&&!['posts','media'].includes(state.profileTab||'posts'))return '';
+ const ownerId=isProfile?String(pvBaseOwner()?.id||''):'';
+ const songs=hwDevCloudData().filter(p=>p.author_kind==='character'&&p.audio_url&&(!isProfile||String(p.character_id)===ownerId));
+ if(!songs.length)return '';
+ return '<section id="hw-dev-music-gallery" aria-label="已发布的音乐帖子">'
+  +'<div class="hw-dev-music-gallery-head"><strong>🎵 '+(isProfile?'这个人物分享的歌曲':'已发布的音乐帖子')+'（'+songs.length+'）</strong><small>云端已同步 · 点击歌曲卡片直接编辑</small></div>'
+  +songs.map(p=>hwDevCloudCard(p,false,true)).join('')+'</section>';
+}
+function hwDevMusicRefreshGallery(){
+ if(state.clientMode!=='developer'||hwDevFeedPage)return;
+ const host=$('feedContent');if(!host)return;
+ // Do not replace form fields in the middle of typing or selecting a file.
+ if(document.activeElement?.closest?.('[data-hw-dev-music-editor]'))return;
+ const old=host.querySelector('#hw-dev-music-gallery'),html=hwDevMusicGallery();
+ if(old){if(html)old.outerHTML=html;else old.remove();return;}
+ if(!html)return;
+ const insideProfile=state.viewMode==='profile'?host.querySelector('.pv-posts'):null;
+ (insideProfile||host).insertAdjacentHTML('afterbegin',html);
+}
+document.head.insertAdjacentHTML('beforeend','<style>'
+ +'#hw-dev-music-gallery{border-top:1px solid var(--stroke,#ddd);border-bottom:1px solid var(--stroke,#ddd);margin:0 0 12px;min-width:0}'
+ +'#hw-dev-music-gallery .hw-dev-music-gallery-head{padding:11px 15px;background:var(--surface);display:flex;flex-direction:column;gap:3px}'
+ +'#hw-dev-music-gallery .hw-dev-music-gallery-head strong{font-size:14px}'
+ +'#hw-dev-music-gallery .hw-dev-music-gallery-head small{font-size:11px;opacity:.65}'
+ +'.hw-dev-music-field{display:grid;gap:5px;margin-bottom:10px;font-size:12px;font-weight:650;min-width:0}'
+ +'.hw-dev-music-field input,.hw-dev-music-field select,.hw-dev-music-field textarea{width:100%;min-width:0;box-sizing:border-box;padding:9px;border:1px solid var(--stroke,#ddd);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px}'
+ +'.hw-dev-music-field input[type=file]{padding:7px;font-size:11px}'
+ +'.hw-dev-music-form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:9px}'
+ +'.hw-dev-music-form-actions button{border-radius:999px;border:1px solid var(--stroke,#ccc);padding:8px 13px;background:var(--surface);color:var(--ink);cursor:pointer;font-weight:700}'
+ +'.hw-dev-music-form-actions .hw-dev-music-save{background:#1d9bf0;color:#fff;border-color:#1d9bf0}'
+ +'.hw-dev-music-error{font-size:12px;color:#bd3040;margin-top:7px;overflow-wrap:anywhere}'
+ +'.hw-dev-music-edit-entry{border:1px solid var(--stroke,#ddd);border-radius:10px;background:var(--surface);color:var(--ink);padding:7px 10px;cursor:pointer;text-align:left;width:100%}'
+ +'.hw-dev-music-edit-entry:hover{border-color:#1d9bf0}'
+ +'</style>');
+function hwDevCloudCard(post,detail=false,embedded=false){
  const user=post.author_kind==='user',name=esc(post.authorName),handle=esc(post.authorHandle||''),pid=esc(post.user_id||''),id=esc(post.id);
  const avatarInner=post.authorAvatar?'<img src="'+esc(post.authorAvatar)+'" alt="" style="width:42px;height:42px;object-fit:cover;border-radius:50%">':'<span style="width:42px;height:42px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--surface);font-size:23px">'+(user?'🎮':'🪄')+'</span>'; const avatar=user?'<button type="button" data-hw-dev-feed="cloud-profile" data-id="'+pid+'" aria-label="打开玩家主页" style="border:0;background:none;padding:0;cursor:pointer">'+avatarInner+'</button>':avatarInner;
  const author=user?'<button type="button" data-hw-dev-feed="cloud-profile" data-id="'+pid+'" style="border:0;background:none;color:inherit;font:inherit;font-weight:750;cursor:pointer;padding:0;text-align:left">'+name+'</button>':name;
  const music=post.audio_url&&/^https:\/\//i.test(post.audio_url)
-  ?'<section class="hw-song-dev" style="margin:10px 0;padding:13px;border:1px solid var(--border,#ddd);border-radius:15px;background:var(--surface)"><div style="display:flex;align-items:center;gap:12px">'
-   +(post.image_url?'<img src="'+esc(post.image_url)+'" alt="歌曲封面" style="width:76px;height:76px;object-fit:cover;border-radius:11px">':'<span style="width:76px;height:76px;flex:none;border-radius:11px;display:grid;place-items:center;background:#dbeafe;color:#2563eb;font-size:32px">♫</span>')
-   +'<div style="min-width:0;overflow-wrap:anywhere"><small style="opacity:.7">🎵 分享歌曲</small><strong style="display:block;font-size:16px">'+esc(post.audio_title||'未命名歌曲')+'</strong><small>'+esc(post.audio_artist||'未知歌手')+'</small></div></div>'
+  ?'<section class="hw-song-dev" style="margin:10px 0;padding:13px;border:1px solid var(--border,#ddd);border-radius:15px;background:var(--surface)">'
+   +'<button type="button" class="hw-dev-music-edit-entry" data-hw-dev-music="edit" data-id="'+id+'" aria-label="点击编辑 '+esc(post.audio_title||'歌曲')+'">'
+   +'<span style="display:flex;align-items:center;gap:12px">'
+   +(post.image_url?'<img src="'+esc(post.image_url)+'" alt="歌曲封面" style="width:76px;height:76px;flex:none;object-fit:cover;border-radius:11px">':'<span style="width:76px;height:76px;flex:none;border-radius:11px;display:grid;place-items:center;background:#dbeafe;color:#2563eb;font-size:32px">♫</span>')
+   +'<span style="min-width:0;overflow-wrap:anywhere"><small style="opacity:.7">🎵 分享歌曲 · 点击编辑</small><strong style="display:block;font-size:16px">'+esc(post.audio_title||'未命名歌曲')+'</strong><small>'+esc(post.audio_artist||'未知歌手')+'</small></span></span></button>'
    +'<audio controls preload="none" src="'+esc(post.audio_url)+'" style="display:block;width:100%;margin-top:11px" aria-label="播放歌曲"></audio></section>':'';
  const picture=!music&&post.image_url?'<img src="'+esc(post.image_url)+'" alt="帖子配图" loading="lazy" style="max-width:100%;max-height:390px;object-fit:contain;border-radius:15px;margin:10px 0">':'';
- const actions='<div style="display:flex;gap:8px;flex-wrap:wrap;padding:10px 0"><button type="button" data-hw-dev-feed="cloud-open" data-id="'+id+'">💬 查看评论 ('+post.replyCount+')</button><button type="button" data-hw-dev-feed="cloud-manage" data-id="'+id+'">✎ 编辑互动数字 / 写人物评论</button></div>';
+ const musicButtons=music&&post.author_kind==='character'
+  ?'<button type="button" data-hw-dev-music="edit" data-id="'+id+'">✎ 编辑音乐</button>':'';
+ const actions='<div style="display:flex;gap:8px;flex-wrap:wrap;padding:10px 0">'
+  +(embedded?'<button type="button" data-hw-dev-music="open" data-id="'+id+'">💬 查看评论 ('+post.replyCount+')</button>':'<button type="button" data-hw-dev-feed="cloud-open" data-id="'+id+'">💬 查看评论 ('+post.replyCount+')</button><button type="button" data-hw-dev-feed="cloud-manage" data-id="'+id+'">✎ 编辑互动数字 / 写人物评论</button>')
+  +musicButtons+'</div>';
  return '<div class="hw-dev-feed-entry" style="border-bottom:1px solid var(--border,#ddd);padding:12px 16px">'
  +'<div style="display:flex;align-items:center;gap:10px">'+avatar+'<div><strong>'+author+'</strong> <span style="font-size:12px;opacity:.7">@'+handle+'</span><div style="font-size:12px;opacity:.7">'+esc(post.time)+'</div></div></div>'
  +'<div role="button" tabindex="0" data-hw-dev-feed="cloud-open" data-id="'+id+'" style="padding:9px 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;cursor:pointer">'+esc(post.body||'')+'</div>'+(picture?'<div role="button" tabindex="0" data-hw-dev-feed="cloud-open" data-id="'+id+'" style="cursor:pointer">'+picture+'</div>':'')+music
  +'<div style="font-size:12px;opacity:.7">💬 '+esc(String(post.metrics?.replies??post.replyCount))+'　⇄ '+esc(String(post.metrics?.reposts||'0'))+'　♥ '+esc(String(post.metrics?.likes||'0'))+'　◉ '+esc(String(post.metrics?.views||'0'))+'</div>'
- +actions+(detail||hwDevFeedExpanded==='cloud:'+post.id?hwDevCloudReplies(post):'')+(detail?hwDevCloudReplyComposer(post)+hwDevCloudMetrics(post):'')+'</div>';
+ +actions+(hwDevMusicEditingId===post.id?hwDevMusicEditForm(post):'')+(detail||hwDevFeedExpanded==='cloud:'+post.id?hwDevCloudReplies(post):'')+(detail?hwDevCloudReplyComposer(post)+hwDevCloudMetrics(post):'')+'</div>';
 }
 function hwDevLocalEntry(ref){
  return '<div class="hw-dev-feed-entry">'+hwDevFeedCard(ref)
@@ -4039,7 +4123,8 @@ function hwDevFeedHTML(){
 }
 render=function(){
   hwDevPrevRender();
-  if(state.clientMode!=='developer'||!hwDevFeedPage)return;
+  if(state.clientMode!=='developer')return;
+  if(!hwDevFeedPage){hwDevMusicRefreshGallery();return;}
   $('postHeader').textContent=hwDevFeedPage==='home'?'首页':'帖子与评论';
   $('backArrow').innerHTML='';
   $('feedContent').innerHTML=hwDevFeedHTML();
@@ -4134,6 +4219,68 @@ $('feedContent').addEventListener('keydown',e=>{
   if(e.target.matches('[data-hw-dev-comment-metric]')&&e.key==='Enter'){e.preventDefault();e.target.blur();}
 },true);
 
+
+/* Music editor actions work in developer home, regular post editor and character profiles. */
+$('feedContent').addEventListener('click',e=>{
+ if(state.clientMode!=='developer')return;
+ const button=e.target.closest('[data-hw-dev-music]');
+ if(!button)return;
+ e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+ const action=button.dataset.hwDevMusic,id=button.dataset.id;
+ if(action==='open'){
+  hwDevCloudReturn=hwDevFeedPage==='player-profile'?'player-profile':'home';
+  hwDevFeedPage='post';hwDevFeedFocus='cloud:'+id;render();return;
+ }
+ if(action==='edit'){
+  if(hwDevMusicEditingId&&hwDevMusicEditingId!==id)hwDevMusicDiscard(hwDevMusicEditingId);
+  hwDevMusicEditingId=id;render();
+  $('feedContent').querySelector('[data-hw-dev-music-editor="'+CSS.escape(id)+'"] input[data-hw-dev-music-field="title"]')?.focus({preventScroll:true});
+  return;
+ }
+ if(action==='cancel'){hwDevMusicDiscard(id);render();return;}
+ if(action==='save'){
+  const post=hwDevCloudData().find(p=>p.id===id&&p.author_kind==='character'&&p.audio_url);
+  const form=button.closest('[data-hw-dev-music-editor]');
+  if(!post||!form){toast('找不到需要编辑的音乐帖');return;}
+  const draft=hwDevMusicDraft(post);
+  for(const name of ['title','artist','body','characterId']){
+   const input=form.querySelector('[data-hw-dev-music-field="'+name+'"]');
+   if(input)draft[name]=input.value;
+  }
+  if(!draft.title.trim()||!draft.artist.trim()){form.querySelector('.hw-dev-music-error').textContent='请填写歌名和歌手。';return;}
+  button.disabled=true;button.textContent='保存中…';
+  window.hwDevCloudFeed.updateMusic(id,draft).then(()=>{
+   hwDevMusicDiscard(id);toast('✅ 音乐帖已更新，客户端刷新后同步显示');render();
+  }).catch(error=>{
+   console.warn('编辑歌曲失败',error);
+   if(form.isConnected){
+    form.querySelector('.hw-dev-music-error').textContent='保存失败：'+(error?.message||error);
+    button.disabled=false;button.textContent='保存修改';
+   }else toast('保存失败：'+(error?.message||error));
+  });return;
+ }
+},true);
+$('feedContent').addEventListener('input',e=>{
+ const input=e.target.closest('[data-hw-dev-music-field]'),form=input?.closest('[data-hw-dev-music-editor]');
+ if(!form)return;
+ const id=form.dataset.hwDevMusicEditor,post=hwDevCloudData().find(p=>p.id===id);
+ if(post)hwDevMusicDraft(post)[input.dataset.hwDevMusicField]=input.value;
+},true);
+$('feedContent').addEventListener('change',e=>{
+ const input=e.target.closest('[data-hw-dev-music-file]'),form=input?.closest('[data-hw-dev-music-editor]');
+ if(!form)return;
+ const id=form.dataset.hwDevMusicEditor,post=hwDevCloudData().find(p=>p.id===id);
+ if(!post)return;
+ const field=input.dataset.hwDevMusicFile,file=input.files?.[0];if(!file)return;
+ const isCover=field==='cover',valid=isCover
+  ?(['image/jpeg','image/png','image/webp','image/gif'].includes(file.type)&&file.size>0&&file.size<=10*1024*1024)
+  :(/\.mp3$/i.test(file.name)&&file.size>0&&file.size<=20*1024*1024&&(!file.type||['audio/mpeg','audio/mp3'].includes(file.type)));
+ if(!valid){toast(isCover?'请上传不超过 10 MB 的 JPG、PNG、WebP 或 GIF 图片':'请上传不超过 20 MB 的 MP3 文件');input.value='';return;}
+ const draft=hwDevMusicDraft(post),fileKey=isCover?'coverFile':'audioFile',previewKey=isCover?'coverPreview':'audioPreview';
+ if(draft[previewKey])URL.revokeObjectURL(draft[previewKey]);
+ draft[fileKey]=file;draft[previewKey]=URL.createObjectURL(file);
+ render();
+},true);
 /* Live cloud mentions for the real developer-side bell (third navigation item).
    Keep the local simulated user notification screen unchanged. */
 const hwCharNotice={items:[],profiles:new Map(),body:new Map(),viewer:'',shown:false,busy:false,error:''};
