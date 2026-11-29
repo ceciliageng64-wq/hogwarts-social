@@ -7,7 +7,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 
 const ROOT=resolve(process.env.HW_MEDIA_BACKUP_DIR||'.imagekit-backup');
 const KEY=process.env.IMAGEKIT_PRIVATE_KEY||'';
-const ENDPOINT=String(process.env.IMAGEKIT_URL_ENDPOINT||'').replace(/\/+$/,'');
+const ENDPOINT='https://ik.imagekit.io/hogwartssocial'; // public URL; private key remains local
 const FILE_MAP=join(ROOT,'imagekit-map.json');
 const BUCKETS=['hw-public','hw-audio'];
 function die(message){throw Error(message)}
@@ -22,7 +22,7 @@ async function load(path){return JSON.parse(await readFile(path,'utf8'))}
 async function save(path,value){const tmp=path+'.tmp';await writeFile(tmp,JSON.stringify(value,null,2)+'\n',{mode:0o600});await rename(tmp,path)}
 function requireCredentials(){
  if(!KEY.startsWith('private_'))die('Set IMAGEKIT_PRIVATE_KEY locally; never commit or paste it.');
- if(!ENDPOINT.startsWith('https://')||!new URL(ENDPOINT).hostname.endsWith('.imagekit.io'))die('Set IMAGEKIT_URL_ENDPOINT to your ImageKit URL endpoint.');
+ if(!ENDPOINT.startsWith('https://ik.imagekit.io/hogwartssocial'))die('Invalid ImageKit endpoint');
 }
 async function loadState(){
  const manifest=await load(join(ROOT,'inventory.json'));
@@ -65,7 +65,7 @@ async function upload(){
  console.log('Upload phase complete: no Supabase files or database rows were modified.');
 }
 async function verify(){
- if(!ENDPOINT)die('Set IMAGEKIT_URL_ENDPOINT locally.');
+ if(!ENDPOINT)die('ImageKit endpoint missing');
  const {manifest,checksums,map}=await loadState();
  let verified=0,bytes=0;
  for(const file of manifest.files){
