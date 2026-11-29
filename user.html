@@ -84,26 +84,37 @@ body.dark .message-layout .dm-delete-conversation{background:#40141d;color:#ffb4
 .hw-song-player{width:100%;max-width:100%;display:block;margin-top:12px;height:42px}
 @media(max-width:600px){.hw-song-share{padding:10px}.hw-song-cover{width:62px;height:62px;flex-basis:62px}.hw-song-head{gap:10px}.hw-song-info strong{font-size:15px}}
 
-/* Persistent song player. Stays outside #content so SPA navigation never destroys its audio node. */
-.hw-global-player{position:sticky;top:var(--hw-music-top,58px);z-index:9;padding:8px 12px 0;margin:0 0 7px;min-width:0}
-.hw-global-player[hidden]{display:none!important}
-.hw-music-shell{position:relative;isolation:isolate;overflow:hidden;border-radius:16px;background:#335b70;color:#fff;box-shadow:0 7px 22px rgba(21,42,64,.16);border:1px solid rgba(255,255,255,.42);padding:11px 13px 9px}
-.hw-music-shell:before{content:'';position:absolute;z-index:-2;inset:0;background-image:linear-gradient(90deg,rgba(18,54,65,.85),rgba(27,91,140,.53)),url("./assets/images/daisy-player-bg.jpg");background-size:cover;background-position:center 41%;filter:saturate(1.13)}
+/* V43 floating red-heart music player: outside #content, never remounts audio on navigation. */
+.hw-global-player{position:fixed;inset:0;z-index:90;pointer-events:none;padding:0;margin:0}
+.hw-global-player[hidden],.hw-music-panel[hidden]{display:none!important}
+.hw-music-float{position:fixed;left:0;top:0;width:68px;height:74px;z-index:2;padding:0;background:transparent;border:0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;pointer-events:auto;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 4px 6px rgba(68,15,25,.23))}
+.hw-music-float:focus-visible{outline:2px solid var(--btn,#1d9bf0);outline-offset:3px;border-radius:22px}
+.hw-music-float:active{cursor:grabbing}
+.hw-music-float>img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;-webkit-user-drag:none}
+.hw-music-float.is-playing>img{animation:hw-music-heartbeat 2.8s ease-in-out infinite}
+.hw-music-float-dot{position:absolute;right:2px;bottom:7px;width:10px;height:10px;border:2px solid #fff;border-radius:50%;background:#a9b5c0;box-shadow:0 1px 5px #0005;pointer-events:none}
+.hw-music-float.is-playing .hw-music-float-dot{background:#4fe58b}
+@keyframes hw-music-heartbeat{0%,85%,100%{transform:scale(1)}89%{transform:scale(1.06)}93%{transform:scale(1)}97%{transform:scale(1.035)}}
+.hw-music-panel{position:fixed;left:0;top:0;z-index:1;width:min(360px,calc(100vw - 20px));max-width:calc(100vw - 20px);pointer-events:auto}
+.hw-music-shell{position:relative;isolation:isolate;overflow:hidden;border-radius:17px;background:#335b70;color:#fff;box-shadow:0 12px 36px rgba(16,37,54,.27);border:1px solid rgba(255,255,255,.55);padding:11px 13px 11px;min-width:0}
+.hw-music-shell:before{content:'';position:absolute;z-index:-2;inset:0;background-image:linear-gradient(90deg,rgba(18,54,65,.87),rgba(27,91,140,.58)),url("./assets/images/daisy-player-bg.jpg");background-size:cover;background-position:center 41%;filter:saturate(1.13)}
 .hw-music-shell:after{content:'';position:absolute;z-index:-1;inset:0;background:rgba(36,80,105,.13);backdrop-filter:blur(3px);pointer-events:none}
-.hw-music-main{display:flex;align-items:center;gap:11px;min-width:0}
-.hw-music-cover{display:flex;align-items:center;justify-content:center;flex:0 0 52px;height:52px;width:52px;border-radius:10px;background:rgba(255,255,255,.25) url("./assets/images/daisy-player-bg.jpg") center/cover;color:#fff;font-size:27px;overflow:hidden}
+.hw-music-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-3px 0 7px;font-size:11px;color:rgba(255,255,255,.9)}
+.hw-music-collapse{border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:4px 9px;font-size:11px;background:rgba(255,255,255,.15);color:#fff;cursor:pointer}
+.hw-music-main{display:flex;align-items:center;gap:9px;min-width:0}
+.hw-music-cover{display:flex;align-items:center;justify-content:center;flex:0 0 44px;height:44px;width:44px;border-radius:9px;background:rgba(255,255,255,.25) url("./assets/images/daisy-player-bg.jpg") center/cover;color:#fff;font-size:25px;overflow:hidden}
 .hw-music-cover img{width:100%;height:100%;display:block;object-fit:cover}
 .hw-music-labels{flex:1 1 0;min-width:0;display:grid;gap:1px}
-.hw-music-labels strong{font-size:15px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.45}
-.hw-music-labels>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:rgba(255,255,255,.9)}
-.hw-music-labels .hw-music-eyebrow{font-size:10px;letter-spacing:.15px;color:rgba(255,255,255,.82)}
-.hw-music-actions{display:flex;align-items:center;flex:none;gap:3px}
-.hw-music-actions button{color:#fff;display:grid;place-items:center;cursor:pointer;flex:none;border:0;background:rgba(255,255,255,.09);width:30px;height:33px;border-radius:9px;font-size:12px;padding:0}
+.hw-music-labels strong{font-size:14px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.45}
+.hw-music-labels>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:rgba(255,255,255,.91)}
+.hw-music-labels .hw-music-eyebrow{font-size:10px;color:rgba(255,255,255,.82)}
+.hw-music-actions{display:flex;align-items:center;flex:none;gap:2px}
+.hw-music-actions button{color:#fff;display:grid;place-items:center;cursor:pointer;flex:none;border:0;background:rgba(255,255,255,.1);width:25px;height:29px;border-radius:9px;font-size:11px;padding:0}
 .hw-music-actions button:disabled{opacity:.4;cursor:default}
-.hw-music-actions .hw-music-toggle{background:rgba(255,255,255,.24);border-radius:50%;height:42px;width:42px;font-weight:850;font-size:17px}
-.hw-music-actions .hw-music-close{width:23px;opacity:.85;font-size:21px;background:transparent;align-self:flex-start}
-.hw-music-actions button:not(:disabled):hover{background:rgba(255,255,255,.27)}
-.hw-music-seek{display:flex;align-items:center;gap:8px;margin-top:7px;color:rgba(255,255,255,.91);font-size:10px;font-variant-numeric:tabular-nums}
+.hw-music-actions .hw-music-toggle{background:rgba(255,255,255,.24);border-radius:50%;height:36px;width:36px;font-weight:850;font-size:15px}
+.hw-music-actions .hw-music-close{width:23px;opacity:.86;font-size:20px;background:transparent}
+.hw-music-actions button:not(:disabled):hover{background:rgba(255,255,255,.28)}
+.hw-music-seek{display:flex;align-items:center;gap:8px;margin-top:9px;color:rgba(255,255,255,.91);font-size:10px;font-variant-numeric:tabular-nums}
 .hw-music-seek span{flex:none;min-width:29px;text-align:center}
 .hw-music-seek input[type=range]{height:16px;flex:1;min-width:0;width:100%;padding:0;border:0;background:transparent;cursor:pointer;accent-color:#fff}
 #hw-global-audio{display:none!important}
@@ -111,20 +122,19 @@ body.dark .message-layout .dm-delete-conversation{background:#40141d;color:#ffb4
 .hw-song-play-trigger:hover{border-color:var(--btn);color:var(--btn)}
 .hw-song-play-trigger.hw-song-active{color:#1675b9;border-color:#93c7e7;background:color-mix(in srgb,var(--btn) 7%,var(--bg))}
 @media(max-width:600px){
- .hw-global-player{padding:7px 9px 0;top:var(--hw-music-top,54px)}
- .hw-music-shell{padding:9px 10px 7px;border-radius:14px}
- .hw-music-main{gap:8px}
- .hw-music-cover{flex-basis:44px;width:44px;height:44px;border-radius:8px}
- .hw-music-labels strong{font-size:13px}
+ .hw-music-float{width:62px;height:68px}
+ .hw-music-panel{width:min(335px,calc(100vw - 20px))}
+ .hw-music-shell{padding:9px 10px;border-radius:15px}
+ .hw-music-cover{flex-basis:40px;width:40px;height:40px}
+ .hw-music-labels strong{font-size:12px}
  .hw-music-labels .hw-music-eyebrow{font-size:9px}
- .hw-music-labels>span{font-size:11px}
- .hw-music-actions{gap:1px}
- .hw-music-actions button{width:23px;height:29px;font-size:10px}
- .hw-music-actions .hw-music-toggle{width:35px;height:35px;font-size:14px}
- .hw-music-actions .hw-music-close{width:18px;font-size:19px}
- .hw-music-seek{margin-top:4px}
+ .hw-music-labels>span{font-size:10px}
+ .hw-music-actions button{width:22px;height:27px;font-size:10px}
+ .hw-music-actions .hw-music-toggle{width:34px;height:34px;font-size:13px}
+ .hw-music-actions .hw-music-close{width:20px;font-size:18px}
 }
-@media(max-width:360px){.hw-music-cover{flex-basis:39px;width:39px;height:39px}.hw-music-actions button{width:20px}.hw-music-actions .hw-music-toggle{width:32px;height:32px}.hw-music-shell{padding:8px}.hw-music-main{gap:6px}}
+@media(max-width:355px){.hw-music-main{gap:6px}.hw-music-cover{flex-basis:35px;width:35px;height:35px}.hw-music-actions button{width:19px}.hw-music-actions .hw-music-toggle{width:29px;height:29px}}
+@media(prefers-reduced-motion:reduce){.hw-music-float.is-playing>img{animation:none}}
 </style>
 
 <style>
@@ -243,27 +253,34 @@ body.dark .account-danger{background:#281316!important;color:#ff8496!important}
       <div class="topbar-main"><button id="back-button" class="top-icon" aria-label="返回" hidden>‹</button><h1 id="page-title">首页</h1><span class="hw-world-clock" id="hw-world-clock" title="与现实时间同步的霍格沃茨日期">1993年</span></div>
       <div class="top-actions"><button class="icon-btn" id="theme-toggle" title="浅色/深色">◐</button><div class="hw-shot-wrap" data-noscreenshot><button class="small-outline hw-shot-launch" id="shot-toggle" aria-expanded="false" aria-controls="hw-shot-menu" type="button">📷 截图 ▾</button><div class="hw-shot-menu" id="hw-shot-menu" hidden><strong>选择截图范围</strong><button class="hw-shot-choice" id="shot-current" type="button">📄 当前内容（私信时只截当前对话）</button><button class="hw-shot-choice" id="shot-full" type="button">🖼️ 完整页面（含聊天列表与全部记录）</button><small>截图不包含按钮菜单、登录弹窗和外部悬浮条。</small></div></div></div>
     </header>
-    <section id="hw-global-player" class="hw-global-player" hidden aria-label="常驻音乐播放器">
-      <div class="hw-music-shell">
-        <div class="hw-music-main">
-          <div class="hw-music-cover" id="hw-music-cover" aria-hidden="true">♫</div>
-          <div class="hw-music-labels"><span class="hw-music-eyebrow">🎵 正在播放 · 切换帖子不中断</span><strong id="hw-music-title">音乐</strong><span id="hw-music-artist">歌手</span></div>
-          <div class="hw-music-actions">
-            <button type="button" id="hw-music-prev" aria-label="上一首" title="上一首">❮❮</button>
-            <button type="button" id="hw-music-toggle" class="hw-music-toggle" aria-label="暂停" title="暂停">❚❚</button>
-            <button type="button" id="hw-music-next" aria-label="下一首" title="下一首">❯❯</button>
-            <button type="button" id="hw-music-close" class="hw-music-close" aria-label="关闭音乐播放器" title="停止并关闭">×</button>
+    <section id="hw-global-player" class="hw-global-player" hidden data-noscreenshot aria-label="悬浮音乐播放器">
+      <button type="button" id="hw-music-float" class="hw-music-float" aria-label="展开音乐播放器（可拖动）" aria-expanded="false" aria-controls="hw-music-panel" title="拖动爱心移动 · 点击展开播放器">
+        <img src="./assets/images/music-heart-float.webp" alt="" draggable="false">
+        <span class="hw-music-float-dot" aria-hidden="true"></span>
+      </button>
+      <div id="hw-music-panel" class="hw-music-panel" hidden aria-label="音乐控制面板">
+        <div class="hw-music-shell">
+          <div class="hw-music-panel-heading"><span>🎵 音乐正在与你同行</span><button id="hw-music-collapse" class="hw-music-collapse" type="button">﹀ 收起</button></div>
+          <div class="hw-music-main">
+            <div class="hw-music-cover" id="hw-music-cover" aria-hidden="true">♫</div>
+            <div class="hw-music-labels"><span class="hw-music-eyebrow">切换帖子也会继续播放</span><strong id="hw-music-title">音乐</strong><span id="hw-music-artist">歌手</span></div>
+            <div class="hw-music-actions">
+              <button type="button" id="hw-music-prev" aria-label="上一首" title="上一首">❮❮</button>
+              <button type="button" id="hw-music-toggle" class="hw-music-toggle" aria-label="暂停" title="暂停">❚❚</button>
+              <button type="button" id="hw-music-next" aria-label="下一首" title="下一首">❯❯</button>
+              <button type="button" id="hw-music-close" class="hw-music-close" aria-label="停止并关闭音乐" title="停止并关闭">×</button>
+            </div>
           </div>
+          <div class="hw-music-seek">
+            <span id="hw-music-elapsed">0:00</span>
+            <input id="hw-music-progress" type="range" min="0" max="1000" step="1" value="0" aria-label="调整歌曲播放进度">
+            <span id="hw-music-duration">0:00</span>
+          </div>
+          <audio id="hw-global-audio" preload="metadata" playsinline></audio>
         </div>
-        <div class="hw-music-seek">
-          <span id="hw-music-elapsed">0:00</span>
-          <input id="hw-music-progress" type="range" min="0" max="1000" step="1" value="0" aria-label="调整歌曲播放进度">
-          <span id="hw-music-duration">0:00</span>
-        </div>
-        <audio id="hw-global-audio" preload="metadata" playsinline></audio>
       </div>
     </section>
-    <div class="brand-line"><button id="brand-button" class="brand-link" type="button">《今日霍格沃茨不宜恋爱》</button></div>
+        <div class="brand-line"><button id="brand-button" class="brand-link" type="button">《今日霍格沃茨不宜恋爱》</button></div>
     <div id="notice" role="status" class="notice" hidden></div>
     <div id="content" aria-live="polite"><div class="loader">正在读取霍格沃茨时间线…</div></div>
   </main>
@@ -1186,23 +1203,84 @@ function renderMessages(){if(!state.user)return `<div class="empty"><strong>你�
  return `<div class="message-layout">${sidebar}<div class="conversation-view">${chat}</div></div>`;
 }
 
-/* Single permanent HTMLAudioElement. Never recreated by renderPage, navigate, or realtime refresh. */
-const hwMusicPersistent={
- currentId:'',lastError:''
-};
+/* Single permanent HTMLAudioElement. The draggable UI lives outside #content. */
+const hwMusicPersistent={currentId:'',autoPeekShown:false,peekTimer:null,expanded:false,pos:null,drag:null,ignoreClickUntil:0};
 const hwMusicUI={
  root:document.getElementById('hw-global-player'),
  audio:document.getElementById('hw-global-audio'),
+ float:document.getElementById('hw-music-float'),
+ panel:document.getElementById('hw-music-panel'),
  toggle:document.getElementById('hw-music-toggle'),
  progress:document.getElementById('hw-music-progress')
 };
+const hwMusicPosKey='hw-music-heart-position-v1';
 function hwMusicClock(t){
  if(!Number.isFinite(t)||t<0)return '0:00';
- const n=Math.floor(t);
- return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+ const n=Math.floor(t);return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
 }
 function hwMusicTracks(){
  return cache.posts.filter(p=>!p.parent_id&&/^https:\/\//i.test(String(p.audio_url||''))&&visibleLocalePost(p)&&isPublicCastPost(p)&&hwStoryStamp(p)<=hwWorldNow()+1000).sort(hwStorySort);
+}
+function hwMusicSize(){return {w:window.innerWidth<=600?62:68,h:window.innerWidth<=600?68:74};}
+function hwMusicClamp(value,lo,hi){return Math.max(lo,Math.min(hi,value));}
+function hwMusicLimits(){
+ const {w,h}=hwMusicSize();
+ const margin=10;
+ return {xMin:margin,xMax:Math.max(margin,window.innerWidth-w-margin),
+  yMin:Math.min(62,Math.max(margin,window.innerHeight-h-margin)),
+  yMax:Math.max(margin,window.innerHeight-h-(window.innerWidth<=600?72:18))};
+}
+function hwMusicApplyPos(x,y,save=false){
+ const lim=hwMusicLimits(),px=Math.round(hwMusicClamp(x,lim.xMin,lim.xMax)),py=Math.round(hwMusicClamp(y,lim.yMin,Math.max(lim.yMin,lim.yMax)));
+ hwMusicPersistent.pos={x:px,y:py};
+ hwMusicUI.float.style.left=px+'px';hwMusicUI.float.style.top=py+'px';
+ if(save){try{window.localStorage.setItem(hwMusicPosKey,JSON.stringify(hwMusicPersistent.pos));}catch(e){}}
+ if(hwMusicPersistent.expanded)hwMusicPlacePanel();
+}
+function hwMusicRestorePos(){
+ if(hwMusicPersistent.pos){hwMusicApplyPos(hwMusicPersistent.pos.x,hwMusicPersistent.pos.y);return;}
+ let last=null;try{last=JSON.parse(window.localStorage.getItem(hwMusicPosKey)||'null');}catch(e){}
+ const size=hwMusicSize(),desktop=window.innerWidth>600;
+ const x=Number.isFinite(last?.x)?last.x:window.innerWidth-size.w-18;
+ const y=Number.isFinite(last?.y)?last.y:window.innerHeight-size.h-(desktop?38:105);
+ hwMusicApplyPos(x,y);
+}
+function hwMusicPlacePanel(){
+ if(!hwMusicPersistent.expanded||hwMusicUI.panel.hidden||!hwMusicPersistent.pos)return;
+ const float=hwMusicPersistent.pos,fh=hwMusicSize().h,fw=hwMusicSize().w,rect=hwMusicUI.panel.getBoundingClientRect();
+ const width=rect.width||Math.min(360,window.innerWidth-20),height=rect.height||160;
+ const margin=10;
+ const left=hwMusicClamp(float.x+fw/2-width/2,margin,Math.max(margin,window.innerWidth-width-margin));
+ const safeTop=Math.min(62,Math.max(margin,window.innerHeight-height-margin));
+ const above=float.y-height-12;
+ const below=float.y+fh+12;
+ const top=above>=safeTop?above:below+height+margin<=window.innerHeight?below:hwMusicClamp(above,safeTop,Math.max(safeTop,window.innerHeight-height-margin));
+ hwMusicUI.panel.style.left=Math.round(left)+'px';
+ hwMusicUI.panel.style.top=Math.round(top)+'px';
+}
+function hwMusicCancelPeek(){
+ if(hwMusicPersistent.peekTimer!==null){window.clearTimeout(hwMusicPersistent.peekTimer);hwMusicPersistent.peekTimer=null;}
+}
+function hwMusicSetExpanded(expand,fromUser=false){
+ if(fromUser)hwMusicCancelPeek();
+ if(expand&&(!hwMusicPersistent.currentId||hwMusicUI.root.hidden))return;
+ hwMusicPersistent.expanded=!!expand;
+ hwMusicUI.panel.hidden=!expand;
+ hwMusicUI.float.setAttribute('aria-expanded',String(!!expand));
+ hwMusicUI.float.setAttribute('aria-label',expand?'收起音乐播放器（可拖动）':'展开音乐播放器（可拖动）');
+ if(expand)hwMusicPlacePanel();
+}
+function hwMusicShow(){
+ hwMusicUI.root.hidden=false;hwMusicRestorePos();
+ if(!hwMusicPersistent.autoPeekShown){
+  hwMusicPersistent.autoPeekShown=true;
+  hwMusicSetExpanded(true);
+  // A short first-use preview, then only the small heart remains.
+  hwMusicPersistent.peekTimer=window.setTimeout(()=>{
+   hwMusicPersistent.peekTimer=null;
+   if(hwMusicPersistent.expanded)hwMusicSetExpanded(false);
+  },3000);
+ }
 }
 function hwMusicSyncCardButtons(){
  const playing=!hwMusicUI.audio.paused&&!hwMusicUI.audio.ended;
@@ -1218,16 +1296,14 @@ function hwMusicSyncControls(){
  hwMusicUI.toggle.textContent=playing?'❚❚':'▶';
  hwMusicUI.toggle.setAttribute('aria-label',playing?'暂停音乐':'播放音乐');
  hwMusicUI.toggle.title=playing?'暂停':'播放';
+ hwMusicUI.float.classList.toggle('is-playing',playing);
  const duration=Number.isFinite(a.duration)?a.duration:0;
  document.getElementById('hw-music-elapsed').textContent=hwMusicClock(a.currentTime);
  document.getElementById('hw-music-duration').textContent=hwMusicClock(duration);
  hwMusicUI.progress.value=duration?String(Math.min(1000,Math.round(a.currentTime/duration*1000))):'0';
  hwMusicUI.progress.disabled=!duration;
  const tracks=hwMusicTracks(),index=tracks.findIndex(p=>p.id===hwMusicPersistent.currentId);
- for(const name of ['prev','next']){
-  const button=document.getElementById('hw-music-'+name);
-  button.disabled=tracks.length<2||index<0;
- }
+ for(const name of ['prev','next'])document.getElementById('hw-music-'+name).disabled=tracks.length<2||index<0;
  hwMusicSyncCardButtons();
 }
 function hwMusicUsePost(post){
@@ -1244,14 +1320,11 @@ function hwMusicUsePost(post){
    artwork.replaceChildren(img);
   }
  }
- hwMusicUI.root.hidden=false;
- hwMusicSyncControls();
- return true;
+ hwMusicShow();hwMusicSyncControls();return true;
 }
 function hwMusicPlayPost(id){
  const post=cache.posts.find(p=>p.id===id);
  if(!post||!hwMusicUsePost(post))return;
- // This is called synchronously from a user click, so autoplay restrictions are respected.
  const result=hwMusicUI.audio.play();
  if(result&&typeof result.catch==='function')result.catch(e=>{
   console.warn('音乐播放失败',e);
@@ -1265,13 +1338,14 @@ function hwMusicToggle(){
  else hwMusicUI.audio.pause();
 }
 function hwMusicStep(direction){
- const tracks=hwMusicTracks();
- if(tracks.length<2)return;
+ const tracks=hwMusicTracks();if(tracks.length<2)return;
  const i=tracks.findIndex(p=>p.id===hwMusicPersistent.currentId);
  if(i<0)return;
  hwMusicPlayPost(tracks[(i+direction+tracks.length)%tracks.length].id);
 }
 function hwMusicClose(){
+ hwMusicCancelPeek();
+ hwMusicSetExpanded(false);
  hwMusicUI.audio.pause();
  hwMusicUI.audio.removeAttribute('src');
  hwMusicUI.audio.load();
@@ -1279,15 +1353,45 @@ function hwMusicClose(){
  hwMusicUI.root.hidden=true;
  hwMusicSyncControls();
 }
-function hwMusicStickyOffset(){
- const topbar=document.querySelector('#captureMain > .topbar');
- if(topbar)hwMusicUI.root.style.setProperty('--hw-music-top',Math.ceil(topbar.getBoundingClientRect().height)+'px');
+hwMusicUI.float.addEventListener('pointerdown',e=>{
+ if(e.button!==0)return;
+ hwMusicCancelPeek();
+ hwMusicRestorePos();
+ const p=hwMusicPersistent.pos;
+ hwMusicPersistent.drag={pointer:e.pointerId,startX:e.clientX,startY:e.clientY,x:p.x,y:p.y,moved:false};
+ hwMusicUI.float.setPointerCapture?.(e.pointerId);
+});
+hwMusicUI.float.addEventListener('pointermove',e=>{
+ const d=hwMusicPersistent.drag;
+ if(!d||d.pointer!==e.pointerId)return;
+ const dx=e.clientX-d.startX,dy=e.clientY-d.startY;
+ if(!d.moved&&Math.hypot(dx,dy)<7)return;
+ d.moved=true;e.preventDefault();
+ hwMusicApplyPos(d.x+dx,d.y+dy);
+});
+function hwMusicEndDrag(e){
+ const d=hwMusicPersistent.drag;
+ if(!d||d.pointer!==e.pointerId)return;
+ if(d.moved){
+  hwMusicPersistent.ignoreClickUntil=Date.now()+400;
+  hwMusicApplyPos(hwMusicPersistent.pos.x,hwMusicPersistent.pos.y,true);
+ }
+ hwMusicPersistent.drag=null;
+ if(hwMusicUI.float.hasPointerCapture?.(e.pointerId))hwMusicUI.float.releasePointerCapture(e.pointerId);
 }
-hwMusicUI.toggle.addEventListener('click',hwMusicToggle);
-document.getElementById('hw-music-prev').addEventListener('click',()=>hwMusicStep(-1));
-document.getElementById('hw-music-next').addEventListener('click',()=>hwMusicStep(1));
+hwMusicUI.float.addEventListener('pointerup',hwMusicEndDrag);
+hwMusicUI.float.addEventListener('pointercancel',hwMusicEndDrag);
+hwMusicUI.float.addEventListener('click',e=>{
+ if(Date.now()<hwMusicPersistent.ignoreClickUntil){e.preventDefault();return;}
+ hwMusicSetExpanded(!hwMusicPersistent.expanded,true);
+});
+document.getElementById('hw-music-collapse').addEventListener('click',()=>hwMusicSetExpanded(false,true));
+hwMusicUI.toggle.addEventListener('click',()=>{hwMusicCancelPeek();hwMusicToggle();});
+document.getElementById('hw-music-prev').addEventListener('click',()=>{hwMusicCancelPeek();hwMusicStep(-1);});
+document.getElementById('hw-music-next').addEventListener('click',()=>{hwMusicCancelPeek();hwMusicStep(1);});
 document.getElementById('hw-music-close').addEventListener('click',hwMusicClose);
 hwMusicUI.progress.addEventListener('input',e=>{
+ hwMusicCancelPeek();
  const duration=hwMusicUI.audio.duration;
  if(Number.isFinite(duration)&&duration>0)hwMusicUI.audio.currentTime=Number(e.target.value)/1000*duration;
 });
@@ -1298,9 +1402,10 @@ hwMusicUI.audio.addEventListener('error',()=>{
  toast('这首音频暂时无法加载。');
  hwMusicSyncControls();
 });
-window.addEventListener('resize',hwMusicStickyOffset);
-if(typeof ResizeObserver!=='undefined')new ResizeObserver(hwMusicStickyOffset).observe(document.querySelector('#captureMain > .topbar'));
-hwMusicStickyOffset();
+window.addEventListener('resize',()=>{
+ if(hwMusicPersistent.pos)hwMusicApplyPos(hwMusicPersistent.pos.x,hwMusicPersistent.pos.y,true);
+});
+hwMusicRestorePos();
 function renderPage(){document.body.classList.toggle('dark',state.theme==='dark');const titleEl=$('page-title'),backEl=$('back-button'),secretEl=$('brand-secret'),navCurrent=$('nav-current'),identity=$('identity-card'),content=$('content');if(titleEl){if(state.view==='profile'){const p=state.profileKind==='character'?cache.characters.find(x=>x.id===state.profileId):cache.profiles.find(x=>x.id===state.profileId);const name=p?.name||p?.display_name||'个人资料';const count=cache.posts.filter(x=>profileAuthorMatches(x,state.profileKind,state.profileId)&&!x.parent_id&&visibleLocalePost(x)).length;titleEl.innerHTML=`<span class="profile-topbar-title"><strong>${E(name)}</strong><small>${count} 条帖子</small></span>`;}else titleEl.textContent=({feed:'首页',post:'帖子',explore:'探索',me:'我的主页',messages:'私信',bookmarks:'书签',unread:'未浏览动态'})[state.view]||'首页';}if(backEl)backEl.hidden=!['post','profile'].includes(state.view);
  document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===state.view));
  if(secretEl)secretEl.hidden=!state.bannerVisible;const brandLine=document.querySelector('.brand-line');if(brandLine)brandLine.hidden=state.view==='profile';
