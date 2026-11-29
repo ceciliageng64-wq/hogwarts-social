@@ -1602,9 +1602,14 @@ async function hwRefreshPublicDirectory(){
  if(!C||hwDirectoryRefreshing||document.hidden)return;
  hwDirectoryRefreshing=true;
  try{
+  if(hwPublicLoading)return;
+  const versions=await hwReadPublicVersions();
+  if(hwPublicKnownGroups.has('profiles')&&hwPublicVersions.profiles===versions.profiles)return;
   const res=await hwAllPlayerProfiles();
   if(res.error)throw res.error;
   const profiles=res.data||[];
+  hwPublicKnownGroups.add('profiles');hwPublicVersions.profiles=versions.profiles;
+  void hwPublicPersist();
   const signature=list=>list.map(p=>[p.id,p.handle,p.display_name,p.avatar_url,p.badge_type].join(':')).join('|');
   if(signature(profiles)===signature(cache.profiles))return;
   cache.profiles=profiles;
@@ -2100,13 +2105,20 @@ async function hwRefreshFollowRelations(){
  if(!C||hwFollowsRefreshing||document.hidden)return;
  hwFollowsRefreshing=true;
  try{
-  const [characters,players]=await Promise.all([
+  if(hwPublicLoading)return;
+  const versions=await hwReadPublicVersions();
+  if(hwPublicKnownGroups.has('social')&&hwPublicVersions.social===versions.social)return;
+  const [likes,characters,players]=await Promise.all([
+   C.from('hw_likes').select('post_id,user_id').limit(10000),
    hwAllFollowRows('hw_follows','user_id,character_id','user_id','character_id'),
    hwAllFollowRows('hw_user_follows','follower_user_id,followed_user_id','follower_user_id','followed_user_id')
   ]);
-  if(characters.error||players.error)throw characters.error||players.error;
+  if(likes.error||characters.error||players.error)throw likes.error||characters.error||players.error;
+  cache.likes=likes.data||[];
   cache.follows=characters.data||[];
   cache.userFollows=players.data||[];
+  hwPublicKnownGroups.add('social');hwPublicVersions.social=versions.social;
+  void hwPublicPersist();
   hwProfileFollowerTick();
   // Refresh existing follow labels in place, preserving feed scroll and drafts.
   for(const button of document.querySelectorAll('#content [data-action="follow"],#content [data-action="follow-user"]')){
@@ -2128,10 +2140,13 @@ async function refreshPublicTrends(){
  if(!C||trendFetchInProgress)return;
  trendFetchInProgress=true;
  try{
-  const {data,error}=await C.from('hw_site_settings').select('value').eq('key','public_trends').maybeSingle();
-  if(error)throw error;
-  cache.trends=Array.isArray(data?.value)?data.value:null;
-  renderPublicTrends();
+  if(hwPublicLoading)return;
+  const versions=await hwReadPublicVersions();
+  if(hwPublicKnownGroups.has('settings')&&hwPublicVersions.settings===versions.settings)return;
+  const rows=await hwFetchPublicGroup('settings');
+  hwPublicAdopt(rows);hwPublicKnownGroups.add('settings');hwPublicVersions.settings=versions.settings;
+  void hwPublicPersist();
+  renderPublicTrends();renderContactsPanel();renderCastSearch();
  }catch(e){console.warn('热点刷新失败',e)}finally{trendFetchInProgress=false}
 }
 window.addEventListener('focus',refreshPublicTrends);
