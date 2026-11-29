@@ -61,7 +61,7 @@ const panel=document.createElement('section');panel.id='hw-cloud-panel';panel.da
 // V29: the cloud inbox lives in the existing character DM tab, not in this floating panel.
 const cloudInboxPanel=panel.querySelector('.hw-inbox');if(cloudInboxPanel)cloudInboxPanel.remove();
 const cloudInboxTip=document.createElement('div');cloudInboxTip.className='hw-mini';cloudInboxTip.textContent='玩家来信已移入左侧「私信」视角。切换截图视角账号（例如安吉丽娜）并打开「私信」，即可看到发给该人物的玩家消息。';
-$('hwCloudAuthTools')?.append(cloudInboxTip);
+cloudInboxTip.hidden=true; // Historical DM hint kept internally; private-message UI is closed.
 // V32 shared cloud timeline: one database row is shown in the public feed, author profile and discussion.
 const cloudTimelineBox=document.createElement('section');cloudTimelineBox.id='hwCloudTimelineBox';cloudTimelineBox.className='hw-inbox';
 cloudTimelineBox.innerHTML=`<div class="hw-inbox-head"><b>📝 全部帖子 · 统一管理</b><button type="button" id="hwTimelineRefresh">↻ 刷新</button></div><p class="hw-mini">所有人物主贴已移至中间「主贴」视角，玩家发表的主贴不显示在开发端。</p><select id="hwTimelineFilter" aria-label="帖子筛选"><option value="all">所有人的主贴</option><option value="character">人物发布</option><option value="user">玩家发布</option></select><div id="hwTimelineItems">正在读取帖子…</div><div id="hwTimelineDetail"></div>`;
