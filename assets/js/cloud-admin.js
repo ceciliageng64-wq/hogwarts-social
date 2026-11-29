@@ -76,6 +76,7 @@ hwMusicPanel.id='hwMusicPanel';
 hwMusicPanel.className='hw-manual';
 hwMusicPanel.innerHTML='<summary>🎵 分享歌曲 · 上传 MP3</summary>'
  +'<div style="display:grid;gap:9px;margin-top:11px">'
+ +'<button type="button" id="hwMusicChristmasPreset" style="background:#f9edda;color:#772720;border:1px solid #dcc49c;border-radius:10px;padding:10px;font-weight:750">🎄 圣诞歌曲：预填歌名与歌手并选择 MP3</button>'
  +'<label>发布人物<select id="hwMusicAuthor" aria-label="歌曲发布人物"></select></label>'
  +'<label>歌名<input id="hwMusicTitle" maxlength="180" placeholder="歌曲名称"></label>'
  +'<label>歌手 / 乐队<input id="hwMusicArtist" maxlength="180" placeholder="歌手名字"></label>'
@@ -103,6 +104,13 @@ const hwMusicCSS=document.createElement('style');
 hwMusicCSS.textContent='#hwMusicPanel{margin:3px 0 12px;padding:10px;border:1px solid #d1e5f5;border-radius:12px;background:#f5faff}#hwMusicPanel summary{font-weight:750;color:#12649c;cursor:pointer}#hwMusicPanel label{display:grid;gap:5px}#hwMusicPanel audio[hidden],#hwMusicPanel img[hidden]{display:none}';
 document.head.append(hwMusicCSS);
 let hwMusicPreviewUrl='';
+$('hwMusicChristmasPreset').addEventListener('click',()=>{
+ $('hwMusicTitle').value='All I Want for Christmas Is You';
+ $('hwMusicArtist').value='Mariah Carey';
+ hwMusicStatus('已预填圣诞歌曲信息。请选择你提供的 MP3 文件，再点击「发布歌曲帖」。');
+ $('hwMusicFile').click();
+});
+
 function hwMusicStatus(message,error=false){const el=$('hwMusicStatus');el.textContent=message;el.style.color=error?'#b42335':'#536471';}
 function hwMusicRefreshAuthors(){
  const select=$('hwMusicAuthor'),selected=select.value||$('postPersonSelect')?.value||'';
