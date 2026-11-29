@@ -136,14 +136,6 @@ body.dark .message-layout .dm-delete-conversation{background:#40141d;color:#ffb4
 @media(max-width:355px){.hw-music-main{gap:6px}.hw-music-cover{flex-basis:35px;width:35px;height:35px}.hw-music-actions button{width:19px}.hw-music-actions .hw-music-toggle{width:29px;height:29px}}
 @media(prefers-reduced-motion:reduce){.hw-music-float.is-playing>img{animation:none}}
 
-/* Standalone public music library: no invented character avatar or post identity. */
-.hw-independent-music{margin:0;border-bottom:1px solid var(--line);padding:10px 15px 12px}
-.hw-independent-music-header{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap;margin:3px 0 8px}
-.hw-independent-music-header strong{font-size:15px}
-.hw-independent-music-header small{font-size:11px;color:var(--sub)}
-.hw-independent-music-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:10px}
-.hw-independent-music-grid>.hw-song-share{margin:0;min-width:0}
-body.hw-christmas .hw-independent-music{background:rgba(117,28,26,.8);border-color:var(--line)}
 </style>
 
 <style>
@@ -1103,14 +1095,7 @@ function hwMusicLibraryPost(item){
  return {id:'library:'+item.id,author_kind:'library',audio_url:item.audio_url,
   audio_title:item.title,audio_artist:item.artist,image_url:item.cover_url||'',body:item.description||''};
 }
-function hwPublicMusicLibrary(){
- const items=(cache.musicLibrary||[]).filter(x=>/^https:\/\//i.test(String(x.audio_url||'')));
- if(!items.length)return '';
- return '<section class="hw-independent-music" aria-label="开发端音乐区">'
-  +'<div class="hw-independent-music-header"><strong>🎵 音乐区</strong><small>开发端音乐库 · 非人物发帖</small></div>'
-  +'<div class="hw-independent-music-grid">'+items.slice(0,24).map(song=>musicShareCard(hwMusicLibraryPost(song))).join('')+'</div></section>';
-}
-function renderFeed(){const tops=cache.posts.filter(x=>!x.parent_id&&visibleLocalePost(x)&&isPublicCastPost(x)&&hwStoryStamp(x)<=hwWorldNow()+1000).sort(hwStorySort);return `<div>${state.user?feedComposer():`<div class="composer" style="align-items:center;justify-content:space-between"><span class="muted">游客可以浏览时间线，登录后发帖与互动。</span><button class="primary" data-action="login">登录</button></div>`}${hwPublicMusicLibrary()}${tops.length?tops.map(x=>postCard(x)).join(''):`<div class="empty"><strong>霍格沃茨还没有公开动态</strong>校园动态尚未发布，请稍后再来看看。</div>`}</div>`;}
+function renderFeed(){const tops=cache.posts.filter(x=>!x.parent_id&&visibleLocalePost(x)&&isPublicCastPost(x)&&hwStoryStamp(x)<=hwWorldNow()+1000).sort(hwStorySort);return `<div>${state.user?feedComposer():`<div class="composer" style="align-items:center;justify-content:space-between"><span class="muted">游客可以浏览时间线，登录后发帖与互动。</span><button class="primary" data-action="login">登录</button></div>`}${tops.length?tops.map(x=>postCard(x)).join(''):`<div class="empty"><strong>霍格沃茨还没有公开动态</strong>校园动态尚未发布，请稍后再来看看。</div>`}</div>`;}
 function tree(parent,depth=0,seen=new Set()){if(depth>16)return '';return repliesTo(parent).map(r=>{if(seen.has(r.id))return '';const ns=new Set(seen);ns.add(r.id);return `<div class="threadline" style="margin-left:${Math.min(depth,4)*8+8}px">${postCard(r,{depth})}${tree(r.id,depth+1,ns)}</div>`}).join('')}
 function renderDetail(){const p=postById(state.postId);if(!p)return `<div class="empty">这条帖子尚不存在或已被删除。</div>`;return `${postCard(p)}${state.user?feedComposer(state.replyTo||p.id):`<div class="composer"><span class="muted">登录后可以参与楼中楼回复。</span><button class="primary" data-action="login">登录</button></div>`}${tree(p.id)}`;}
 
