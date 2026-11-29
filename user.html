@@ -90,11 +90,11 @@ body.dark .message-layout .dm-delete-conversation{background:#40141d;color:#ffb4
 .hw-music-float{position:fixed;left:0;top:0;width:68px;height:74px;z-index:2;padding:0;background:transparent;border:0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;pointer-events:auto;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 4px 6px rgba(68,15,25,.23))}
 .hw-music-float:focus-visible{outline:2px solid var(--btn,#1d9bf0);outline-offset:3px;border-radius:22px}
 .hw-music-float:active{cursor:grabbing}
-.hw-music-float>img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;-webkit-user-drag:none}
-.hw-music-float.is-playing>img{animation:hw-music-heartbeat 2.8s ease-in-out infinite}
+.hw-music-float>img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;-webkit-user-drag:none;transform-origin:50% 50%;transform-style:preserve-3d;backface-visibility:visible}
+.hw-music-float.is-playing>img{animation:hw-music-heart-spin 3.2s linear infinite}
 .hw-music-float-dot{position:absolute;right:2px;bottom:7px;width:10px;height:10px;border:2px solid #fff;border-radius:50%;background:#a9b5c0;box-shadow:0 1px 5px #0005;pointer-events:none}
 .hw-music-float.is-playing .hw-music-float-dot{background:#4fe58b}
-@keyframes hw-music-heartbeat{0%,85%,100%{transform:scale(1)}89%{transform:scale(1.06)}93%{transform:scale(1)}97%{transform:scale(1.035)}}
+@keyframes hw-music-heart-spin{0%{transform:perspective(520px) rotateY(0deg) rotateZ(-4deg) scale(1)}25%{transform:perspective(520px) rotateY(90deg) rotateZ(-1deg) scale(.94)}50%{transform:perspective(520px) rotateY(180deg) rotateZ(4deg) scale(1)}75%{transform:perspective(520px) rotateY(270deg) rotateZ(1deg) scale(.94)}100%{transform:perspective(520px) rotateY(360deg) rotateZ(-4deg) scale(1)}}
 .hw-music-panel{position:fixed;left:0;top:0;z-index:1;width:min(360px,calc(100vw - 20px));max-width:calc(100vw - 20px);pointer-events:auto}
 .hw-music-shell{position:relative;isolation:isolate;overflow:hidden;border-radius:17px;background:#335b70;color:#fff;box-shadow:0 12px 36px rgba(16,37,54,.27);border:1px solid rgba(255,255,255,.55);padding:11px 13px 11px;min-width:0}
 .hw-music-shell:before{content:'';position:absolute;z-index:-2;inset:0;background-image:linear-gradient(90deg,rgba(18,54,65,.87),rgba(27,91,140,.58)),url("./assets/images/daisy-player-bg.jpg");background-size:cover;background-position:center 41%;filter:saturate(1.13)}
@@ -258,7 +258,7 @@ body.dark .account-danger{background:#281316!important;color:#ff8496!important}
     </header>
     <section id="hw-global-player" class="hw-global-player" hidden data-noscreenshot aria-label="悬浮音乐播放器">
       <button type="button" id="hw-music-float" class="hw-music-float" aria-label="展开音乐播放器（可拖动）" aria-expanded="false" aria-controls="hw-music-panel" title="拖动爱心移动 · 点击展开播放器">
-        <img id="hw-music-float-icon" src="./assets/images/music-heart-float.webp" alt="" draggable="false">
+        <img id="hw-music-float-icon" src="./assets/images/glossy-heart-float.webp" alt="" draggable="false">
         <span class="hw-music-float-dot" aria-hidden="true"></span>
       </button>
       <div id="hw-music-panel" class="hw-music-panel" hidden aria-label="音乐控制面板">
@@ -1448,7 +1448,7 @@ function hwChristmasSnow(){
 function hwChristmasSync(){
  const on=hwChristmas.on;
  const icon=document.getElementById('hw-music-float-icon');
- const target=on?'./assets/images/santa-hat-float.webp':'./assets/images/music-heart-float.webp';
+ const target=on?'./assets/images/santa-hat-float.webp':'./assets/images/glossy-heart-float.webp';
  if(icon&&icon.getAttribute('src')!==target)icon.setAttribute('src',target);
  const musicButton=document.getElementById('hw-music-float');
  if(musicButton)musicButton.title=on?'拖动圣诞帽移动 · 点击展开播放器':'拖动爱心移动 · 点击展开播放器';
