@@ -1627,11 +1627,18 @@ async function hwAllFollowRows(table,columns,first,second){
  }
 }
 
-async function loadPublic(silent=false){if(!C){setNotice('Supabase 客户端未加载。请检查网络连接；站点需要加载 Supabase JavaScript SDK。');return;}
+// Avoid duplicate cloud downloads when startup and auth initialization overlap.
+let hwPublicLoading=null,hwLastPublicDigest=null;
+async function loadPublic(silent=false){
+ if(hwPublicLoading)return hwPublicLoading;
+ hwPublicLoading=hwFetchPublic(silent);
+ try{return await hwPublicLoading}finally{hwPublicLoading=null}
+}
+async function hwFetchPublic(silent=false){if(!C){setNotice('Supabase 客户端未加载。请检查网络连接；站点需要加载 Supabase JavaScript SDK。');return;}
  try{const [chars,posts,profiles,likes,follows,userFollows,trends,castDirectory,characterLikes]=await Promise.all([
  C.from('hw_characters').select('*').order('name').limit(1000),C.from('hw_posts').select('*').order('created_at',{ascending:false}).limit(3000),hwAllPlayerProfiles(),C.from('hw_likes').select('post_id,user_id').limit(10000),hwAllFollowRows('hw_follows','character_id,user_id','user_id','character_id'),hwAllFollowRows('hw_user_follows','follower_user_id,followed_user_id','follower_user_id','followed_user_id'),C.from('hw_site_settings').select('value').eq('key','public_trends').maybeSingle(),C.from('hw_site_settings').select('value').eq('key','public_cast_ids').maybeSingle(),C.from('hw_site_settings').select('value').eq('key','public_character_profile_likes').maybeSingle()]);
  for(const r of [chars,posts,profiles,likes,follows,userFollows,trends,castDirectory,characterLikes])if(r.error)throw r.error;
- Object.assign(cache,{characters:chars.data||[],posts:posts.data||[],profiles:profiles.data||[],likes:likes.data||[],follows:follows.data||[],userFollows:userFollows.data||[],trends:Array.isArray(trends.data?.value)?trends.data.value:null,castIds:Array.isArray(castDirectory.data?.value)?castDirectory.data.value:null,characterLikes:characterLikes.data?.value&&typeof characterLikes.data.value==='object'&&!Array.isArray(characterLikes.data.value)?characterLikes.data.value:{}});setNotice('');renderPublicTrends();
+ Object.assign(cache,{characters:chars.data||[],posts:posts.data||[],profiles:profiles.data||[],likes:likes.data||[],follows:follows.data||[],userFollows:userFollows.data||[],trends:Array.isArray(trends.data?.value)?trends.data.value:null,castIds:Array.isArray(castDirectory.data?.value)?castDirectory.data.value:null,characterLikes:characterLikes.data?.value&&typeof characterLikes.data.value==='object'&&!Array.isArray(characterLikes.data.value)?characterLikes.data.value:{}});setNotice('');
  // Independent developer library is optional data: a temporary library query
  // error must not break ordinary posts, comments, messages or profiles.
  try{
@@ -1642,7 +1649,16 @@ async function loadPublic(silent=false){if(!C){setNotice('Supabase 客户端未�
   cache.musicLibrary=musicResult.data||[];
  }catch(error){console.warn('独立音乐库暂不可用',error);}
  if(state.user){state.myProfile=cache.profiles.find(x=>x.id===state.user.id)||state.myProfile;}
- if(!(state.editingProfile&&state.view==='profile'&&state.profileKind==='user'))renderPage();
+ // A cloud change is not necessarily a visible change: keep the existing DOM
+ // and decoded images if the newly fetched public snapshot is identical.
+ const digest=JSON.stringify([cache.characters,cache.posts,cache.profiles,cache.likes,cache.follows,
+  cache.userFollows,cache.trends,cache.castIds,cache.characterLikes,cache.musicLibrary]);
+ const changed=digest!==hwLastPublicDigest;
+ hwLastPublicDigest=digest;
+ if(changed||!silent){
+  renderPublicTrends();
+  if(!(state.editingProfile&&state.view==='profile'&&state.profileKind==='user'))renderPage();
+ }
  }catch(e){const msg=H.errMsg(e);console.warn(e);setNotice('尚未连接到云端数据：'+msg+'。请检查网络连接或联系网站维护人员。');renderPage()}
 }
 async function loadPrivate(){
