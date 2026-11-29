@@ -1324,7 +1324,7 @@ function renderMessages(){if(!state.user)return `<div class="empty"><strong>你�
 }
 
 /* Single permanent HTMLAudioElement. The draggable UI lives outside #content. */
-const hwMusicPersistent={currentId:'',autoPeekShown:false,peekTimer:null,expanded:false,pos:null,drag:null,ignoreClickUntil:0};
+const hwMusicPersistent={currentId:'',autoPeekShown:false,peekTimer:null,expanded:false,pos:null,drag:null,ignoreClickUntil:0,preparing:false,playToken:0};
 const hwMusicUI={
  root:document.getElementById('hw-global-player'),
  audio:document.getElementById('hw-global-audio'),
@@ -1426,11 +1426,11 @@ function hwMusicSyncControls(){
  for(const name of ['prev','next'])document.getElementById('hw-music-'+name).disabled=tracks.length<2||index<0;
  hwMusicSyncCardButtons();
 }
-function hwMusicUsePost(post){
+function hwMusicUsePost(post,deferAudioSource=false){
  if(!post||!/^https:\/\//i.test(String(post.audio_url||'')))return false;
  if(hwMusicPersistent.currentId!==post.id||hwMusicUI.audio.src!==post.audio_url){
   hwMusicPersistent.currentId=post.id;
-  hwMusicUI.audio.src=post.audio_url;
+  if(!deferAudioSource)hwMusicUI.audio.src=post.audio_url;
   document.getElementById('hw-music-title').textContent=post.audio_title||'未命名歌曲';
   document.getElementById('hw-music-artist').textContent=post.audio_artist||'未知歌手';
   const artwork=document.getElementById('hw-music-cover');
@@ -1442,9 +1442,45 @@ function hwMusicUsePost(post){
  }
  hwMusicShow();hwMusicSyncControls();return true;
 }
-function hwMusicPlayPost(id){
+// The first explicit Play click asks the service worker to save the complete
+// public MP3. Later plays/reloads use Cache Storage and avoid another media GET.
+async function hwMusicCacheAudio(url){
+ const worker=navigator.serviceWorker?.controller;
+ if(!worker||!('MessageChannel' in window))return null;
+ try{navigator.storage?.persist?.().catch(()=>{})}catch{}
+ return new Promise(resolve=>{
+  const channel=new MessageChannel();let ready=false,settled=false,readyTimer=0,workTimer=0;
+  const finish=value=>{
+   if(settled)return;settled=true;clearTimeout(readyTimer);clearTimeout(workTimer);
+   channel.port1.close?.();resolve(value);
+  };
+  readyTimer=setTimeout(()=>finish(null),1800);
+  channel.port1.onmessage=event=>{
+   const message=event.data||{};
+   if(message.ready&&!ready){
+    ready=true;clearTimeout(readyTimer);
+    workTimer=setTimeout(()=>finish(null),90000);
+   }else if(message.done)finish(message.result||null);
+  };
+  try{
+   worker.postMessage({type:'HW_CACHE_PUBLIC_AUDIO',url},[channel.port2]);
+  }catch(error){finish(null)}
+ });
+}
+async function hwMusicPlayPost(id){
  const post=cache.posts.find(p=>p.id===id)||(cache.musicLibrary||[]).filter(p=>'library:'+p.id===id).map(hwMusicLibraryPost)[0];
- if(!post||!hwMusicUsePost(post))return;
+ if(!post)return;
+ const token=++hwMusicPersistent.playToken;
+ const sameTrack=hwMusicPersistent.currentId===post.id&&hwMusicUI.audio.src===post.audio_url;
+ if(!sameTrack)hwMusicUI.audio.pause();
+ if(!hwMusicUsePost(post,true))return;
+ hwMusicPersistent.preparing=true;hwMusicUI.toggle.disabled=true;
+ let cached=null;
+ try{cached=await hwMusicCacheAudio(post.audio_url)}catch(error){console.warn('音频本地缓存不可用，继续在线播放',error)}
+ if(token!==hwMusicPersistent.playToken)return;
+ if(!cached?.ok&&cached?.reason)console.info('本次音频未保存到离线缓存：',cached.reason);
+ if(hwMusicUI.audio.src!==post.audio_url)hwMusicUI.audio.src=post.audio_url;
+ hwMusicPersistent.preparing=false;hwMusicUI.toggle.disabled=false;
  const result=hwMusicUI.audio.play();
  if(result&&typeof result.catch==='function')result.catch(e=>{
   console.warn('音乐播放失败',e);
@@ -1453,8 +1489,8 @@ function hwMusicPlayPost(id){
  });
 }
 function hwMusicToggle(){
- if(!hwMusicPersistent.currentId)return;
- if(hwMusicUI.audio.paused){const p=hwMusicUI.audio.play();p?.catch?.(()=>toast('无法继续播放音频，请重试。'));}
+ if(!hwMusicPersistent.currentId||hwMusicPersistent.preparing)return;
+ if(hwMusicUI.audio.paused)hwMusicPlayPost(hwMusicPersistent.currentId);
  else hwMusicUI.audio.pause();
 }
 function hwMusicStep(direction){
@@ -1464,6 +1500,7 @@ function hwMusicStep(direction){
  hwMusicPlayPost(tracks[(i+direction+tracks.length)%tracks.length].id);
 }
 function hwMusicClose(){
+ hwMusicPersistent.playToken++;hwMusicPersistent.preparing=false;hwMusicUI.toggle.disabled=false;
  hwMusicCancelPeek();
  hwMusicSetExpanded(false);
  hwMusicUI.audio.pause();
