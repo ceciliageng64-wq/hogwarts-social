@@ -1,5 +1,17 @@
 # 霍格沃茨 ImageKit 零付费媒体迁移（安全准备分支）
 
+## 2026-11-30 实施更新（默认关闭）
+
+- 迁移分支已增加 **assets/js/imagekit-media.js**。上传功能硬编码关闭（ENABLED=false），只有完成验收后才启用。
+- user.html / assets/js/cloud-client.js 已准备图片上传适配；assets/js/cloud-admin.js / assets/js/dev-music-library.js 已准备音频入口适配；正式 main 分支没有改动。
+- 已在 Supabase 部署 Edge Function **hw-imagekit-upload v1**，verify_jwt=true，但 HW_IMAGEKIT_UPLOAD_ENABLED 没有启用，实际上传被拒绝。后端私钥不会返回浏览器。
+- tools/imagekit/upload-audit-table.sql 为限速审计表准备脚本，**未在生产数据库执行**。接口未启用，限速表不存在时依然拒绝实际上传。
+- 已完成 JavaScript 静态语法检查。尚未实际备份或迁移任何原始文件，没有更改数据库 URL 或删除文件。
+- 下一步需要 ImageKit **URL Endpoint（公开地址）**，由账号主人自行在 Supabase Edge Functions → Secrets 安全填写 IMAGEKIT_PRIVATE_KEY。私钥不能发送到聊天或 GitHub。
+- ImageKit Forever Free、真实上传测试、备份和 URL 映射核验完成前禁止启用迁移开关。
+- Secrets 设置入口：https://supabase.com/dashboard/project/jxviljkxbcucytmxqviu/functions/secrets
+
+
 状态：**仅迁移准备；没有启用 ImageKit；没有修改数据库媒体 URL；没有删除任何生产文件。**
 生产站点继续运行在 main 分支，原有 Supabase Auth / Postgres / Storage 保持不变。
 
@@ -87,7 +99,7 @@ Supabase 仍存在 **数据库流量、Auth、Realtime** 的独立免费限额�
 
 ### D. 最后才切换线上上传入口
 
-仍需新增并上线**经过身份认证和配额/速率限制**的 ImageKit 上传授权服务。Private Key 应放在 Supabase Edge Function Secrets，不能在浏览器中；不要开放匿名签名服务。
+已新增并部署**默认禁用且需要 JWT 验证**的 ImageKit 服务器上传接口 hw-imagekit-upload，待配额审核表、密钥和测试验证通过后才考虑启用。Private Key 应放在 Supabase Edge Function Secrets，不能在浏览器中；不要开放匿名签名服务。
 
 同时检查下列入口：
 
