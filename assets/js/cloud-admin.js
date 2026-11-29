@@ -74,9 +74,9 @@ const v32={posts:[],people:new Map(),users:new Map(),castIds:new Set(),selected:
 const hwMusicPanel=document.createElement('details');
 hwMusicPanel.id='hwMusicPanel';
 hwMusicPanel.className='hw-manual';
-hwMusicPanel.innerHTML='<summary>🎵 分享歌曲 · 上传 MP3</summary>'
+hwMusicPanel.innerHTML='<summary>🎼 以人物身份分享歌曲（需选择人物）</summary>'
  +'<div style="display:grid;gap:9px;margin-top:11px">'
- +'<button type="button" id="hwMusicChristmasPreset" style="background:#f9edda;color:#772720;border:1px solid #dcc49c;border-radius:10px;padding:10px;font-weight:750">🎄 圣诞歌曲：预填歌名与歌手并选择 MP3</button>'
+ +'<button type="button" id="hwMusicChristmasPreset" style="background:#f9edda;color:#772720;border:1px solid #dcc49c;border-radius:10px;padding:10px;font-weight:750">🎄 人物歌曲帖：预填圣诞歌曲（需发布人物）</button>'
  +'<label>发布人物<select id="hwMusicAuthor" aria-label="歌曲发布人物"></select></label>'
  +'<label>歌名<input id="hwMusicTitle" maxlength="180" placeholder="歌曲名称"></label>'
  +'<label>歌手 / 乐队<input id="hwMusicArtist" maxlength="180" placeholder="歌手名字"></label>'
