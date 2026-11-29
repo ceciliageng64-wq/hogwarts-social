@@ -67,13 +67,47 @@ async function signOut(){if(client){const{error}=await client.auth.signOut({scop
 async function isAdmin(){if(!client||!user)return false;const{data,error}=await client.from('hw_admins').select('user_id').eq('user_id',user.id).maybeSingle();if(error)throw error;return !!data;}
 function imageBlobFromDataUrl(url){const parts=String(url).split(',');if(parts.length<2)throw Error('图片格式无效');const mime=/data:([^;]+)/.exec(parts[0])?.[1]||'image/png';const bytes=Uint8Array.from(atob(parts[1]),c=>c.charCodeAt(0));return new Blob([bytes],{type:mime});}
 function extForMime(mime){return ({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'})[mime]||'png';}
-async function uploadPublic(file,role='user'){
+// Reduce future Storage egress before files ever reach the CDN.
+// UUID paths are immutable; preserve GIF animations as-is.
+async function hwOptimizePublicImage(file,usage='post'){
+ if(!file||file.type==='image/gif'||!/^image\/(jpeg|png|webp)$/i.test(file.type||''))return file;
+ const maxEdge=usage==='avatar'?480:usage==='cover'?1600:1440;
+ const maxBytes=usage==='avatar'?180*1024:usage==='cover'?440*1024:360*1024;
+ if(file.type==='image/webp'&&file.size<=maxBytes)return file;
+ let source=null;
+ try{
+  if(typeof createImageBitmap!=='function')return file;
+  source=await createImageBitmap(file);
+  const ratio=Math.min(1,maxEdge/Math.max(source.width,source.height));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(source.width*ratio));
+  canvas.height=Math.max(1,Math.round(source.height*ratio));
+  const context=canvas.getContext('2d',{alpha:true});
+  if(!context)return file;
+  context.drawImage(source,0,0,canvas.width,canvas.height);
+  let best=null;
+  for(const quality of [0.80,0.68,0.56]){
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',quality));
+   if(!blob||blob.type!=='image/webp')break;
+   if(!best||blob.size<best.size)best=blob;
+   if(blob.size<=maxBytes)break;
+  }
+  return best&&best.size<file.size?best:file;
+ }catch(error){
+  console.warn('图片压缩不可用，继续使用原图',error);
+  return file;
+ }finally{source?.close?.()}
+}
+
+async function uploadPublic(file,role='user',usage='post'){
  if(!client||!user)throw Error('需要登录后上传图片。');
- const type=file.type||'image/png';if(!['image/jpeg','image/png','image/webp','image/gif'].includes(type))throw Error('请上传 PNG / JPG / WEBP / GIF 图片');
+ const initialType=file.type||'image/png';if(!['image/jpeg','image/png','image/webp','image/gif'].includes(initialType))throw Error('请上传 PNG / JPG / WEBP / GIF 图片');
  if(file.size>10*1024*1024)throw Error('图片不可超过 10 MB');
+ const optimized=await hwOptimizePublicImage(file,usage);
+ const type=optimized.type||initialType;
  const folder=role==='admin'?'admin/'+user.id:'user/'+user.id;
  const filename=folder+'/'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random())+'.'+extForMime(type);
- const{error}=await client.storage.from('hw-public').upload(filename,file,{cacheControl:'3600',upsert:false,contentType:type});if(error)throw error;
+ const{error}=await client.storage.from('hw-public').upload(filename,optimized,{cacheControl:'31536000',upsert:false,contentType:type});if(error)throw error;
  return client.storage.from('hw-public').getPublicUrl(filename).data.publicUrl;
 }
 async function uploadPrivate(file,conversationId){
