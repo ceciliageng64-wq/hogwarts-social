@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>霍格沃茨 · ImageKit 安全迁移</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light;background:#f7f8fb;color:#213047}
+*{box-sizing:border-box}body{max-width:780px;margin:3.5rem auto;padding:0 20px;line-height:1.65}
+main{background:#fff;border:1px solid #dde5ee;border-radius:20px;padding:30px;box-shadow:0 10px 35px #1232}
+h1{font-size:23px;margin:0 0 8px}h2{font-size:16px;margin-top:26px}
+p{margin:7px 0}a{color:#2563eb}button{border:0;padding:11px 17px;border-radius:10px;cursor:pointer;font:inherit;font-weight:650}
+button:disabled{opacity:.42;cursor:not-allowed}.primary{background:#214b93;color:#fff}.secondary{background:#eef2f7;color:#26364a}
+.buttons{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:20px 0}
+.stat{background:#f4f7fb;border:1px solid #e3eaf2;border-radius:12px;padding:14px}
+.value{font-size:27px;font-weight:800;line-height:1.3}.label{font-size:12px;color:#65748a}
+progress{width:100%;height:15px;accent-color:#2563eb}#message{white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f9fc;border-radius:9px;padding:12px;margin-top:15px;color:#334155}
+.notice{border-left:3px solid #e5a232;padding-left:12px;color:#66552e}
+footer{font-size:13px;color:#65748a;margin-top:20px}
+@media(max-width:500px){body{margin:1rem auto}main{padding:19px}.stats{gap:5px}.value{font-size:22px}}
+</style>
+</head>
+<body>
+<main>
+<h1>霍格沃茨 · 媒体安全复制</h1>
+<p>管理员专用。先验证 ImageKit 连接，再复制旧头像、帖子配图及音乐文件。这里只复制文件，<strong>绝不删除 Supabase 原文件，也不修改玩家数据库里的媒体地址。</strong></p>
+<p class="notice">迁移任务在当前页面运行。关闭页面可以停止本轮任务；已成功复制的文件会在云端记录，下次打开可继续。请不要同时打开多个迁移页面。</p>
+<h2>管理员身份</h2>
+<p id="identity">正在检查开发者登录状态…</p>
+<div class="buttons">
+<button class="secondary" id="check" disabled>验证 ImageKit 连接</button>
+<button class="primary" id="start" disabled>开始安全复制</button>
+<button class="secondary" id="pause" disabled>暂停</button>
+</div>
+<div class="stats">
+<div class="stat"><div id="done" class="value">—</div><div class="label">已复制</div></div>
+<div class="stat"><div id="remaining" class="value">—</div><div class="label">待复制</div></div>
+<div class="stat"><div id="failures" class="value">—</div><div class="label">需检查</div></div>
+</div>
+<progress id="bar" max="100" value="0"></progress>
+<div id="message" role="status">只允许网站开发者登录后使用。无需提供任何 API 私钥。</div>
+<footer>
+媒体副本默认保存在 ImageKit 的 <code>/hogwarts/legacy/</code> 下。
+复制完成后仍需逐一核对，并单独审核数据库 URL 切换方案。<br>
+如尚未登录，请先到 <a href="./index.html">霍格沃茨开发端</a>登录，再返回此页面。
+</footer>
+</main>
+<script src="./assets/js/vendor/supabase.2.119.0.js"></script>
+<script src="./assets/js/cloud-client.js"></script>
+<script>
+(function(){
+"use strict";
+const H=window.HWCloud;
+const $=id=>document.getElementById(id);
+let admin=false,verified=false,running=false,stopRequested=false;
+const show=message=>$("message").textContent=message;
+async function call(action,extra={}){
+ if(!admin)throw Error("请先登录开发端管理员账号");
+ const {data,error}=await H.client.functions.invoke("hw-imagekit-migrate",{body:{action,...extra}});
+ if(error)throw Error("服务器连接失败或会话已过期，请刷新后重试");
+ if(!data||data.error)throw Error(data?.error||"迁移接口没有返回预期结果");
+ return data;
+}
+async function status(){
+ const s=await call("status");
+ $("done").textContent=s.copied.toLocaleString();
+ $("remaining").textContent=s.pending.toLocaleString();
+ $("failures").textContent=s.errors.toLocaleString();
+ $("bar").max=Math.max(1,s.total);
+ $("bar").value=s.copied;
+ return s;
+}
+function controls(){
+ $("start").disabled=!admin||!verified||running;
+ $("pause").disabled=!running;
+ $("check").disabled=!admin||running;
+}
+async function check(){
+ verified=false;controls();show("正在只读验证 ImageKit 账号与迁移清单…");
+ try{
+  const [account,manifest]=await Promise.all([call("check"),status()]);
+  verified=account.configured===true&&account.authenticated===true&&manifest.total>0;
+  if(verified)show("连接验证成功。ImageKit 密钥有效，清单共 "+manifest.total+" 个文件。\n点击「开始安全复制」后会逐批复制；原 Supabase 文件和账号资料保持不变。");
+  else show("连接尚未通过：请确认 Supabase 已安全保存 IMAGEKIT_PRIVATE_KEY，并且原始媒体清单存在。当前没有复制文件。");
+ }catch(error){show("检查失败："+error.message)}
+ controls();
+}
+async function begin(){
+ if(!verified||running)return;
+ running=true;stopRequested=false;controls();
+ let tried=0;
+ try{
+  const account=await call("check");
+  if(!account.authenticated)throw Error("ImageKit 身份验证未通过");
+  while(!stopRequested){
+   const state=await status();
+   if(state.pending===0){
+    show(state.errors?"复制结束，但有 "+state.errors+" 个文件需要人工核对。原始文件仍在 Supabase，没有删除。":"复制清单已全部完成！下一步需要核验图片、音乐并生成地址切换计划。Supabase 原文件仍保持不变。");
+    break;
+   }
+   const result=await call("copy",{count:3});
+   tried+=result.attempted;
+   show("正在复制，不修改数据库中的图片地址。\n本次尝试："+tried+"；本批完成："+result.copied+"；本批异常："+result.failed+"\n如需暂停，请点击「暂停」。");
+   if(!result.attempted)throw Error("未能读取下一批待迁移文件");
+   await new Promise(resolve=>setTimeout(resolve,400));
+  }
+  if(stopRequested)show("已暂停。已经复制的文件有记录，稍后重新打开页面可以继续。");
+  await status();
+ }catch(error){show("复制已暂停："+error.message+"\n源文件未被删除。请检查连接后重试。");await status().catch(()=>{})}
+ finally{running=false;controls()}
+}
+async function initialize(){
+ try{
+  if(!H?.client)throw Error("Supabase 客户端未加载");
+  await H.ready;
+  if(!H.user){$("identity").textContent="尚未登录管理员，请先访问开发端并登录。";return}
+  admin=await H.isAdmin();
+  if(!admin){$("identity").textContent="当前不是管理员账号，禁止迁移。";return}
+  $("identity").textContent="已验证管理员登录，可以进行只读连接检查。";
+  controls();
+  await status();
+ }catch(error){show("初始化失败："+error.message)}
+}
+$("check").addEventListener("click",check);
+$("start").addEventListener("click",begin);
+$("pause").addEventListener("click",()=>{stopRequested=true;show("正在完成当前文件后暂停…")});
+initialize();
+})();
+</script>
+</body></html>
