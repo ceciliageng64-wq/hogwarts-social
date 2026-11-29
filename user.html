@@ -87,12 +87,12 @@ body.dark .message-layout .dm-delete-conversation{background:#40141d;color:#ffb4
 /* V43 floating red-heart music player: outside #content, never remounts audio on navigation. */
 .hw-global-player{position:fixed;inset:0;z-index:90;pointer-events:none;padding:0;margin:0}
 .hw-global-player[hidden],.hw-music-panel[hidden]{display:none!important}
-.hw-music-float{position:fixed;left:0;top:0;width:68px;height:74px;z-index:2;padding:0;background:transparent;border:0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;pointer-events:auto;display:flex;align-items:center;justify-content:center;perspective:900px;transform-style:preserve-3d;isolation:isolate;filter:drop-shadow(0 7px 8px rgba(68,15,25,.28))}
+.hw-music-float{position:fixed;left:0;top:0;width:68px;height:74px;z-index:2;padding:0;background:transparent;border:0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;pointer-events:auto;display:flex;align-items:center;justify-content:center;perspective:900px;transform-style:preserve-3d;isolation:isolate}
 .hw-music-float:focus-visible{outline:2px solid var(--btn,#1d9bf0);outline-offset:3px;border-radius:22px}
 .hw-music-float:active{cursor:grabbing}
 .hw-music-float>img{position:relative;z-index:1;width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;-webkit-user-drag:none;transform-origin:50% 50%;transform-style:preserve-3d;backface-visibility:visible;filter:drop-shadow(0 1px 0 rgba(118,0,15,.95)) drop-shadow(0 2px 0 rgba(105,0,12,.88)) drop-shadow(0 4px 0 rgba(77,0,9,.72)) drop-shadow(0 9px 8px rgba(35,0,8,.30))}
-.hw-music-float:before{content:'';position:absolute;z-index:0;inset:4px;background:url('./assets/images/glossy-heart-float.webp') center/contain no-repeat;pointer-events:none;transform:translate3d(0,3px,-9px) scale(.96);filter:brightness(.40) saturate(1.35) blur(.25px);opacity:.92}
-.hw-music-float:after{content:'';position:absolute;z-index:2;inset:5px;pointer-events:none;background:radial-gradient(ellipse at 32% 23%,rgba(255,255,255,.38),transparent 34%),linear-gradient(145deg,rgba(255,255,255,.13),transparent 48%,rgba(80,0,12,.12));-webkit-mask:url('./assets/images/glossy-heart-float.webp') center/contain no-repeat;mask:url('./assets/images/glossy-heart-float.webp') center/contain no-repeat;opacity:.75}
+.hw-music-float:before{content:'';position:absolute;z-index:0;inset:0;background:url('./assets/images/glossy-heart-float.webp') center/contain no-repeat;pointer-events:none;transform:translate3d(0,3px,-9px) scale(.96);filter:brightness(.40) saturate(1.35) blur(.25px);opacity:.92}
+.hw-music-float:after{content:'';position:absolute;z-index:2;inset:0;pointer-events:none;background:radial-gradient(ellipse at 32% 23%,rgba(255,255,255,.38),transparent 34%),linear-gradient(145deg,rgba(255,255,255,.13),transparent 48%,rgba(80,0,12,.12));-webkit-mask:url('./assets/images/glossy-heart-float.webp') center/contain no-repeat;mask:url('./assets/images/glossy-heart-float.webp') center/contain no-repeat;opacity:.75}
 body.hw-christmas .hw-music-float:before,body.hw-christmas .hw-music-float:after{display:none}
 .hw-music-float.is-playing>img{animation:hw-music-heart-rock-front 8.8s ease-in-out infinite}
 .hw-music-float.is-playing:before{animation:hw-music-heart-rock-back 8.8s ease-in-out infinite}
@@ -139,7 +139,7 @@ body.hw-christmas .hw-music-float:before,body.hw-christmas .hw-music-float:after
  .hw-music-actions .hw-music-close{width:20px;font-size:18px}
 }
 @media(max-width:355px){.hw-music-main{gap:6px}.hw-music-cover{flex-basis:35px;width:35px;height:35px}.hw-music-actions button{width:19px}.hw-music-actions .hw-music-toggle{width:29px;height:29px}}
-@media(prefers-reduced-motion:reduce){.hw-music-float.is-playing>img{animation:none}}
+@media(prefers-reduced-motion:reduce){.hw-music-float.is-playing>img,.hw-music-float.is-playing:before{animation:none}}
 
 </style>
 
