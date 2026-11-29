@@ -258,7 +258,7 @@ body.dark .account-danger{background:#281316!important;color:#ff8496!important}
     </header>
     <section id="hw-global-player" class="hw-global-player" hidden data-noscreenshot aria-label="悬浮音乐播放器">
       <button type="button" id="hw-music-float" class="hw-music-float" aria-label="展开音乐播放器（可拖动）" aria-expanded="false" aria-controls="hw-music-panel" title="拖动爱心移动 · 点击展开播放器">
-        <img src="./assets/images/music-heart-float.webp" alt="" draggable="false">
+        <img id="hw-music-float-icon" src="./assets/images/music-heart-float.webp" alt="" draggable="false">
         <span class="hw-music-float-dot" aria-hidden="true"></span>
       </button>
       <div id="hw-music-panel" class="hw-music-panel" hidden aria-label="音乐控制面板">
@@ -1447,6 +1447,11 @@ function hwChristmasSnow(){
 }
 function hwChristmasSync(){
  const on=hwChristmas.on;
+ const icon=document.getElementById('hw-music-float-icon');
+ const target=on?'./assets/images/santa-hat-float.webp':'./assets/images/music-heart-float.webp';
+ if(icon&&icon.getAttribute('src')!==target)icon.setAttribute('src',target);
+ const musicButton=document.getElementById('hw-music-float');
+ if(musicButton)musicButton.title=on?'拖动圣诞帽移动 · 点击展开播放器':'拖动爱心移动 · 点击展开播放器';
  document.body.classList.toggle('hw-christmas',on);
  const btn=document.getElementById('hw-christmas-toggle');
  if(btn){btn.setAttribute('aria-pressed',String(on));btn.textContent=on?'🎄 装饰 ✓':'🎄 装饰';}
