@@ -137,6 +137,26 @@ body:not(.hw-christmas) #hw-music-float-icon{border:1px solid rgba(205,215,228,.
 @media(max-width:355px){.hw-music-main{gap:6px}.hw-music-cover{flex-basis:35px;width:35px;height:35px}.hw-music-actions button{width:19px}.hw-music-actions .hw-music-toggle{width:29px;height:29px}}
 @media(prefers-reduced-motion:reduce){.hw-music-float.is-playing>img{animation:none}}
 
+
+/* Regular (non-Christmas) music player: original user-supplied red rose collage. */
+body:not(.hw-christmas) .hw-music-shell{
+ background-color:#21040c;
+ border-color:rgba(236,119,132,.62);
+ box-shadow:0 12px 36px rgba(32,0,13,.33);
+}
+body:not(.hw-christmas) .hw-music-shell:before{
+ background-image:
+  linear-gradient(90deg,rgba(22,0,9,.72),rgba(38,0,17,.50)),
+  url("./assets/images/roses-player-bg.webp");
+ background-size:cover;
+ background-position:center center;
+ filter:none;
+}
+body:not(.hw-christmas) .hw-music-shell:after{
+ background:rgba(24,0,11,.12);
+ backdrop-filter:none;
+}
+
 /* Approved minimalist romance-title artwork. Lossless graphic; buttons and navigation unchanged. */
 .brand-line{justify-content:center;padding:8px 12px}
 .brand-logo-link{display:flex;align-items:center;justify-content:center;width:100%;max-width:650px;margin:auto;line-height:0;background:transparent;border:0;border-radius:6px;overflow:hidden}
