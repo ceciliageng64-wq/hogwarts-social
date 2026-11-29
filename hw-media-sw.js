@@ -1,7 +1,7 @@
-/* Hogwarts image cache: cache-first, cross-page and across normal reloads.
- * Only cache immutable PUBLIC pictures, never Auth, API responses, DMs or audio.
- * Uploaded files use unique paths. Replacing a picture must generate a NEW URL.
- * The browser may evict Cache Storage when space is low or site data is cleared.
+/* Hogwarts media cache: persistent public pictures plus explicitly played audio.
+ * Audio is fully cached only after a player clicks Play; never cache Auth, APIs or DMs.
+ * Uploaded files use unique paths. Replacing media must generate a NEW URL.
+ * Browser storage can still be evicted when space is low or site data is cleared.
  */
 'use strict';
 const HW_IMAGE_CACHE='hw-public-image-cache-v1'; // retain previously cached pictures
