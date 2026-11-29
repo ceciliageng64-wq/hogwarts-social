@@ -89,7 +89,8 @@ body.dark.hw-christmas select{background:rgba(7,15,35,.72);color:#f6f0df;border-
 body.dark.hw-christmas input::placeholder,
 body.dark.hw-christmas textarea::placeholder{color:#9cabc9}
 body.dark.hw-christmas .hw-christmas-toggle[aria-pressed=true]{background:linear-gradient(135deg,#f5e8c8,#d9bd83)!important;color:#101a33!important;border-color:#f4e4bd!important}
-body.dark.hw-christmas .hw-christmas-dark-feed .brand-line{display:none!important}
+body.dark.hw-christmas-dark-feed .brand-line{display:none!important}
+body.dark.hw-christmas:not(.hw-christmas-dark-feed) .hw-christmas-hero{display:none!important}
 body.dark.hw-christmas .hw-christmas-hero{
  min-height:0;aspect-ratio:1672/709;height:auto;
  border:1px solid rgba(237,216,170,.42);border-radius:12px;
