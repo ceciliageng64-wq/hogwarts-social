@@ -32,3 +32,15 @@ body.hw-christmas .brand-link{color:#fbe5c5}
 .hw-christmas-hero-copy i{width:55%;max-width:270px;border-bottom:1px solid #f1e0b0;margin:14px auto 0}
 @media(max-width:680px){.hw-christmas-toggle{padding:6px 8px;font-size:11px}.top-actions{gap:4px}.hw-christmas-hero{margin:8px 9px 4px;min-height:142px}.hw-christmas-hero-copy{min-height:142px;padding:15px 10px}.hw-christmas-hero-copy strong{font-size:33px}.hw-christmas-hero-copy span{font-size:19px}}
 @media(prefers-reduced-motion:reduce){.hw-christmas-snow .flake{animation:none;top:var(--static-top,35%)}}
+
+/* Only in Christmas decoration mode: user-supplied pixel Santa hat and tartan player. */
+body.hw-christmas #hw-music-float-icon{image-rendering:pixelated}
+body.hw-christmas .hw-music-shell{border-color:rgba(253,231,194,.75);box-shadow:0 12px 36px rgba(44,8,10,.34)}
+body.hw-christmas .hw-music-shell:before{
+ background-image:linear-gradient(90deg,rgba(40,11,16,.78),rgba(43,15,17,.60)),url('../images/christmas-plaid.webp');
+ background-size:cover;
+ background-position:center;
+ filter:none;
+}
+body.hw-christmas .hw-music-shell:after{background:rgba(15,8,9,.10);backdrop-filter:none}
+body.hw-christmas .hw-music-panel-heading,body.hw-christmas .hw-music-labels>span,body.hw-christmas .hw-music-labels strong{color:#fff5e6}
