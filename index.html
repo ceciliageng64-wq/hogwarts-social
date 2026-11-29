@@ -237,10 +237,20 @@
   </div>
 </div>
 <div class="toast" role="status" id="toast"></div>
-<script src="./assets/js/editor.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script>if(!window.supabase){document.write('<script src="https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.min.js"><\/script>')}</script>
+<!-- Same-origin Supabase SDK first; pinned CDN fallbacks only if the local copy fails. -->
+<script src="./assets/js/vendor/supabase.2.119.0.js"></script>
+<script>
+if(!window.supabase||typeof window.supabase.createClient!=='function'){
+ document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"><\\/script>');
+}
+</script>
+<script>
+if(!window.supabase||typeof window.supabase.createClient!=='function'){
+ document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"><\\/script>');
+}
+</script>
 <script src="./assets/js/cloud-client.js"></script>
+<script src="./assets/js/editor.js"></script>
 <script src="./assets/js/cloud-admin.js"></script>
 
 <script src="./assets/js/character-composer.js"></script>

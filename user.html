@@ -219,8 +219,18 @@ body.dark .account-danger{background:#281316!important;color:#ff8496!important}
 <input id="user-cover-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
 <input id="user-message-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
 <div id="toast" class="toast" role="status"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script>if(!window.supabase){document.write('<script src="https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.min.js"><\/script>')}</script>
+<!-- Same-origin Supabase SDK first; pinned CDN fallbacks only if the local copy fails. -->
+<script src="./assets/js/vendor/supabase.2.119.0.js"></script>
+<script>
+if(!window.supabase||typeof window.supabase.createClient!=='function'){
+ document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"><\\/script>');
+}
+</script>
+<script>
+if(!window.supabase||typeof window.supabase.createClient!=='function'){
+ document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"><\\/script>');
+}
+</script>
 <!-- Screenshot engine loads on demand so a CDN delay cannot block the player UI. -->
 <script>
 /* 《今日霍格沃茨不宜恋爱》· V27.9 分离的 Supabase 客户端

@@ -3,8 +3,18 @@
 <meta name="referrer" content="no-referrer"><title>霍格沃茨 · 开发者邮箱登录完成中</title>
 <style>body{font:15px system-ui,-apple-system,sans-serif;background:#f4f8fc;color:#172e40;display:grid;place-items:center;min-height:100vh;margin:0;padding:18px}main{background:white;max-width:470px;width:100%;border:1px solid #dbe4ee;border-radius:18px;padding:24px;box-sizing:border-box;box-shadow:0 12px 32px #2342  }h1{font-size:21px}p{line-height:1.7;color:#526779}a{color:#1d83c5}#status{white-space:pre-wrap;background:#f2f6fa;padding:13px;border-radius:10px}</style>
 </head><body><main><h1>🦉 正在完成开发者邮箱登录</h1><p id="status">正在由 Supabase 验证这次登录……</p><p>注意：这里登录的是<b>正在打开邮件链接的这台设备</b>。如果要在电脑发布，请在电脑浏览器里打开邮件链接。</p><p><a href="./index.html">返回开发者后台</a></p></main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script>if(!window.supabase){document.write('<script src="https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.min.js"><\/script>')}</script>
+<!-- Same-origin Supabase SDK first; pinned CDN fallbacks only if the local copy fails. -->
+<script src="./assets/js/vendor/supabase.2.119.0.js"></script>
+<script>
+if(!window.supabase||typeof window.supabase.createClient!=='function'){
+ document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"><\\/script>');
+}
+</script>
+<script>
+if(!window.supabase||typeof window.supabase.createClient!=='function'){
+ document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"><\\/script>');
+}
+</script>
 <script>
 (async()=>{
  const box=document.getElementById('status');
