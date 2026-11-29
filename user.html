@@ -136,6 +136,12 @@ body.dark .message-layout .dm-delete-conversation{background:#40141d;color:#ffb4
 @media(max-width:355px){.hw-music-main{gap:6px}.hw-music-cover{flex-basis:35px;width:35px;height:35px}.hw-music-actions button{width:19px}.hw-music-actions .hw-music-toggle{width:29px;height:29px}}
 @media(prefers-reduced-motion:reduce){.hw-music-float.is-playing>img{animation:none}}
 
+/* Approved minimalist romance-title artwork. Lossless graphic; buttons and navigation unchanged. */
+.brand-line{justify-content:center;padding:8px 12px}
+.brand-logo-link{display:flex;align-items:center;justify-content:center;width:100%;max-width:650px;margin:auto;line-height:0;background:#fff;border:0;border-radius:6px;overflow:hidden}
+.brand-logo-link:focus-visible{outline:2px solid var(--btn,#1d9bf0);outline-offset:3px}
+.brand-logo-art{display:block;width:100%;height:auto;max-width:100%;object-fit:contain;image-rendering:auto;user-select:none;pointer-events:none;-webkit-user-drag:none}
+@media(max-width:480px){.brand-line{padding:7px 5px}.brand-logo-link{max-width:100%}}
 </style>
 
 <style>
@@ -283,7 +289,7 @@ body.dark .account-danger{background:#281316!important;color:#ff8496!important}
         </div>
       </div>
     </section>
-        <div class="brand-line"><button id="brand-button" class="brand-link" type="button">《今日霍格沃茨不宜恋爱》</button></div>
+        <div class="brand-line"><button id="brand-button" class="brand-link brand-logo-link" type="button" aria-label="返回首页：今日霍格沃茨不宜恋爱" title="今日霍格沃茨不宜恋爱"><img class="brand-logo-art" src="./assets/images/hogwarts-romance-title.webp" alt="今日霍格沃茨不宜恋爱 — Hogwarts: Not A Good Day for LOVE" width="1753" height="541" decoding="async" fetchpriority="high"></button></div>
     <section id="hw-christmas-hero" class="hw-christmas-hero" hidden aria-label="圣诞装饰横幅"><div class="hw-christmas-hero-copy"><strong>Hogwarts:</strong><span>Not A Good Day for Love.</span><i aria-hidden="true"></i></div></section>
     <div id="notice" role="status" class="notice" hidden></div>
     <div id="content" aria-live="polite"><div class="loader">正在读取霍格沃茨时间线…</div></div>
