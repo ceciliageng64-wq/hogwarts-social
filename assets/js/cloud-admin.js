@@ -451,6 +451,51 @@ window.hwDevCloudFeed={
   if(error)throw error;if(!data)throw Error('互动数字没有保存');
   await v32Reload();
  },
+ updateMusic:async(id,changes={})=>{
+  if(!admin||!H.user||!await H.isAdmin())throw Error('请先登录拥有管理权限的开发者账号');
+  const post=v32.posts.find(p=>p.id===id&&p.author_kind==='character'&&!p.parent_id&&p.audio_url);
+  if(!post)throw Error('这条音乐帖不存在或不属于开发者人物');
+  const title=String(changes.title??post.audio_title??'').trim().slice(0,180);
+  const artist=String(changes.artist??post.audio_artist??'').trim().slice(0,180);
+  const body=String(changes.body??post.body??'').trim();
+  const characterId=String(changes.characterId||post.character_id);
+  if(!title||!artist)throw Error('请填写歌名和歌手');
+  if(body.length>12000)throw Error('分享配文不能超过 12000 字');
+  if(!v32.castIds.has(characterId))throw Error('请选择公开人物库中的有效发布者');
+  const coverFile=changes.coverFile||null,audioFile=changes.audioFile||null;
+  if(coverFile)hwMusicCoverCheck(coverFile);
+  if(audioFile&&(!/\.mp3$/i.test(String(audioFile.name||''))||!audioFile.size||audioFile.size>20*1024*1024||audioFile.type&&!['audio/mpeg','audio/mp3'].includes(audioFile.type))){
+   throw Error('请上传不超过 20 MB 的 MP3 音频');
+  }
+  const updates={audio_title:title,audio_artist:artist,body,character_id:characterId};
+  let uploadedAudioPath='';
+  try{
+   if(coverFile)updates.image_url=await H.uploadPublic(coverFile,'admin');
+   if(audioFile){
+    uploadedAudioPath='admin/'+H.user.id+'/'+crypto.randomUUID()+'.mp3';
+    const audio=await u().storage.from('hw-audio').upload(uploadedAudioPath,audioFile,{
+      cacheControl:'3600',upsert:false,contentType:'audio/mpeg'
+    });
+    if(audio.error)throw audio.error;
+    updates.audio_url=u().storage.from('hw-audio').getPublicUrl(uploadedAudioPath).data.publicUrl;
+   }
+   const {data,error}=await u().from('hw_posts').update(updates)
+    .eq('id',id).eq('author_kind','character').is('parent_id',null)
+    .select('id,body,image_url,audio_url,audio_title,audio_artist,character_id').maybeSingle();
+   if(error)throw error;
+   if(!data||data.audio_title!==title||data.audio_artist!==artist)throw Error('音乐帖没有成功保存，请重试');
+   uploadedAudioPath=''; // The new file is now referenced by a published post.
+   Object.assign(post,updates);
+   await v32Reload().catch(e=>console.warn('音乐已保存，但刷新帖子列表失败',e));
+   return data;
+  }catch(e){
+   if(uploadedAudioPath){
+    try{await u().storage.from('hw-audio').remove([uploadedAudioPath]);}
+    catch(cleanupError){console.warn('清理未发布的音频文件失败',cleanupError);}
+   }
+   throw e;
+  }
+ },
  select:id=>{v32.selected=id;v32RenderPostList();v32RenderDetail();},
  refresh:()=>v32Reload()
 };
