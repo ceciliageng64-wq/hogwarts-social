@@ -1,0 +1,8 @@
+# ImageKit migration: local originals, hashes and URL mapping must not be public
+.imagekit-backup/
+**/.imagekit-backup/
+.env
+.env.*
+!.env.example
+node_modules/
+*.local
