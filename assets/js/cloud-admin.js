@@ -594,30 +594,7 @@ async function hwDmStableImageUrl(path){
  if(url)hwDmSignedImageCache.set(path,{url,at:now});
  return url;
 }
-async function refreshIntegratedDM(){
- if(!admin||!u()||!window.hwCloudDMUpdate||hwCloudLoading)return;
- hwCloudLoading=true;
- try{
-  const [convos,people,profiles,msgs]=await Promise.all([
-   u().from('hw_conversations').select('id,user_id,character_id,created_at').order('created_at',{ascending:false}).limit(500),
-   u().from('hw_characters').select('id,name,handle').limit(1000),
-   u().from('hw_profiles').select('id,display_name,handle,avatar_url').limit(1000),
-   u().from('hw_messages').select('*').order('created_at',{ascending:false}).limit(2500)
-  ]);
-  for(const res of [convos,people,profiles,msgs])if(res.error)throw res.error;
-  const byPerson=new Map((people.data||[]).map(x=>[String(x.id),x])),byUser=new Map((profiles.data||[]).map(x=>[String(x.id),x]));
-  const grouped=new Map();for(const m of msgs.data||[]){if(!grouped.has(m.conversation_id))grouped.set(m.conversation_id,[]);grouped.get(m.conversation_id).push(m)}
-  const rows=[];
-  for(const c of convos.data||[]){const messages=(grouped.get(c.id)||[]).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));if(!messages.length)continue;
-   const user=byUser.get(String(c.user_id)),char=byPerson.get(String(c.character_id));
-   rows.push({id:c.id,character_id:String(c.character_id),playerName:user?.display_name||user?.handle||'玩家',avatar_url:user?.avatar_url||'',characterName:char?.name||'人物',messages:messages.map(m=>({sender_kind:m.sender_kind,body:m.body||'',created_at:m.created_at,time:new Date(m.created_at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}),image_url:m.image_url||'',image_resolved:m.image_url&&!String(m.image_url).startsWith('private:')?m.image_url:'',recalled:!!m.recalled})),unreadCount:messages.filter(m=>m.sender_kind==='user'&&new Date(m.created_at).getTime()>(()=>{try{return new Date(localStorage.getItem('hw-dev-dm-read:'+c.id)||0).getTime()}catch(e){return 0}})()).length});
-  }
-  await Promise.all(rows.flatMap(c=>c.messages.filter(m=>m.image_url?.startsWith('private:')).map(async m=>{
-    try{m.image_resolved=await hwDmStableImageUrl(m.image_url);}catch(e){console.warn('私信附件暂无法预览',e);}
-  })));
-  window.hwCloudDMUpdate(rows.sort((a,b)=>new Date(grouped.get(b.id)?.at(-1)?.created_at||0)-new Date(grouped.get(a.id)?.at(-1)?.created_at||0)));
- }catch(e){status('私信同步失败：'+H.errMsg(e));console.warn(e)}finally{hwCloudLoading=false}
-}
+async function refreshIntegratedDM(){return;/* Private messaging permanently retired. */}
 window.hwCloudIsAdmin=()=>admin;
 window.hwCloudDMClear=async(conversationId)=>{
  if(!admin||!await H.isAdmin())throw Error('只有开发者管理员可以清空真实私信');
@@ -651,18 +628,9 @@ window.hwCloudDMDeleteConversation=async(conversationId)=>{
  await refreshIntegratedDM();
  status('✅ 已删除当前整段真实玩家私信');
 };
-window.hwCloudDMSend=async(conversationId,body,file=null)=>{
- if(!admin)throw Error('请先登录开发者账号');
- const convo=(await u().from('hw_conversations').select('id,character_id').eq('id',conversationId).maybeSingle());
- if(convo.error||!convo.data)throw Error('没有找到该会话');
- const viewer=window.hwCloudDmViewer?.();
- if(String(viewer)!==String(convo.data.character_id))throw Error('当前登录人物不是这段会话的收件人，请切换角色');
- if(!String(body||'').trim()&&!file)throw Error('请填写消息或添加图片');
- const image_url=file?await H.uploadPrivate(file,conversationId):null;
- const res=await u().from('hw_messages').insert({conversation_id:conversationId,sender_kind:'character',body:body||'',image_url});
- if(res.error)throw res.error;
- await refreshIntegratedDM();status('✅ 已通过当前人物的私信发送给玩家。');
-};
+window.hwCloudDMSend=async()=>{throw new Error('私信功能已停用');};
+window.hwCloudDMClear=async()=>{throw new Error('私信功能已停用');};
+window.hwCloudDMDeleteConversation=async()=>{throw new Error('私信功能已停用');};
 
 cloudShortcut.onclick=()=>{panel.hidden=!panel.hidden;cloudShortcut.textContent=panel.hidden?'☁ 打开 V27 云端管理':'☁ V27.9 开发者邮箱登录 / 发布';};
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){panel.hidden=true;cloudShortcut.textContent='☁ 打开 V27 云端管理';}});
@@ -1066,16 +1034,14 @@ async function renderAuth(){await H.ready;
  if(!H.client){status('Supabase 组件暂未加载，请检查网络后刷新。编辑器本地功能仍可用。');$('hwCloudAuthTools').hidden=true;return;}
  if(!H.user){admin=false;$('hwCloudLogin').hidden=false;$('hwCloudOtherAccount').hidden=true;$('hwCloudAuthTools').hidden=true;status(H.callbackError||'请填写开发者邮箱，点击发送登录链接。');return;}
  try{admin=await H.isAdmin();$('hwCloudLogin').hidden=true;$('hwCloudOtherAccount').hidden=admin;$('hwCloudAuthTools').hidden=!admin;
-  if(admin){status('✅ 管理员已登录。每条人物主贴均可独立编辑、随机互动数据和添加评论。');await refreshIntegratedDM();await v32Reload().catch(e=>status('帖子列表读取失败：'+H.errMsg(e)));window.dispatchEvent(new Event('hw:dev-mentions-refresh'));const {data:trendRow}=await u().from('hw_site_settings').select('value').eq('key','public_trends').maybeSingle();if(trendRow?.value&&Array.isArray(trendRow.value)){window.hwApplyPublicTrends?.(trendRow.value);}}
+  if(admin){status('✅ 管理员已登录。每条人物主贴均可独立编辑、随机互动数据和添加评论。');await v32Reload().catch(e=>status('帖子列表读取失败：'+H.errMsg(e)));window.dispatchEvent(new Event('hw:dev-mentions-refresh'));const {data:trendRow}=await u().from('hw_site_settings').select('value').eq('key','public_trends').maybeSingle();if(trendRow?.value&&Array.isArray(trendRow.value)){window.hwApplyPublicTrends?.(trendRow.value);}}
   else status('当前是玩家账号（'+H.user.email+'），没有开发者权限。请点击“退出玩家账号”，再输入开发者邮箱发送登录链接。');
  }catch(e){status('权限校验失败：'+H.errMsg(e)+'。请先执行 supabase_schema.sql。');$('hwCloudAuthTools').hidden=true;}
 }
 H.onAuth(()=>renderAuth());
-if(H.client)H.client.channel('hw-admin-conv-monitor').on('postgres_changes',{event:'*',schema:'public',table:'hw_messages'},()=>refreshIntegratedDM().catch(console.warn)).on('postgres_changes',{event:'*',schema:'public',table:'hw_conversations'},()=>refreshIntegratedDM().catch(console.warn)).subscribe();
 // Keep the unified timeline in step with new player posts and comments.
 if(H.client)H.client.channel('hw-v32-post-monitor').on('postgres_changes',{event:'*',schema:'public',table:'hw_posts'},()=>{if(admin)v32Reload().catch(console.warn)}).on('postgres_changes',{event:'*',schema:'public',table:'hw_characters'},()=>{if(admin)v32Reload().catch(console.warn)}).subscribe();
-window.addEventListener('focus',()=>{if(admin){refreshIntegratedDM().catch(console.warn);v32Reload().catch(console.warn)}});
-setInterval(()=>{if(admin)refreshIntegratedDM().catch(console.warn)},20000);
+window.addEventListener('focus',()=>{if(admin)v32Reload().catch(console.warn)});
 })();
 
 
