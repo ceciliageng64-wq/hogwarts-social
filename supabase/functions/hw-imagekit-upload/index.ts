@@ -1,10 +1,12 @@
 /**
  * Supabase Edge Function: hw-imagekit-upload
  * FAIL-CLOSED BY DEFAULT. Requires all three explicitly configured secrets:
- *  HW_IMAGEKIT_UPLOAD_ENABLED=true, IMAGEKIT_PRIVATE_KEY, IMAGEKIT_URL_ENDPOINT.
+ *  HW_IMAGEKIT_UPLOAD_ENABLED=true and IMAGEKIT_PRIVATE_KEY.
+ *  Public media endpoint is pinned; no ImageKit secret is exposed.
  * No browser can see the private key. No anonymous upload. No destructive actions.
  */
 const ORIGIN = "https://ceciliageng64-wq.github.io";
+const IMAGEKIT_ENDPOINT = "https://ik.imagekit.io/hogwartssocial";
 const IMAGEKIT_API = "https://upload.imagekit.io/api/v1/files/upload";
 const ALLOWED = new Map([
   ["image/jpeg", { ext:"jpg", max:10*1024*1024 }],
@@ -57,8 +59,8 @@ Deno.serve(async (req:Request)=>{
  if(req.method==="OPTIONS")return output({ok:true},200,origin);
  if(req.method!=="POST")return output({error:"method_not_allowed"},405,origin);
  if(secret("HW_IMAGEKIT_UPLOAD_ENABLED")!=="true")return output({error:"media_migration_disabled"},503,origin);
- const privateKey=secret("IMAGEKIT_PRIVATE_KEY"),endpoint=secret("IMAGEKIT_URL_ENDPOINT").replace(/\/+$/,"");
- if(!privateKey.startsWith("private_")||!/^https:\/\/ik\.imagekit\.io\/[a-zA-Z0-9]+$/.test(endpoint)){
+ const privateKey=secret("IMAGEKIT_PRIVATE_KEY"),endpoint=IMAGEKIT_ENDPOINT;
+ if(!privateKey.startsWith("private_")){
   return output({error:"media_account_not_configured"},503,origin);
  }
  const project=secret("SUPABASE_URL").replace(/\/+$/,""),publishable=apiKey("publishable"),adminKey=apiKey("secret");
