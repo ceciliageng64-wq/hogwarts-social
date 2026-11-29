@@ -118,7 +118,7 @@ $('hwMusicPublish').onclick=async()=>{
  if(!mp3.size||mp3.size>20*1024*1024){hwMusicStatus('MP3 必须小于 20 MB。',true);return;}
  if(cover&&(!['image/jpeg','image/png','image/webp','image/gif'].includes(cover.type)||cover.size>10*1024*1024)){hwMusicStatus('封面应为不超过 10 MB 的图片。',true);return;}
  const button=$('hwMusicPublish');if(button.disabled)return;button.disabled=true;
- const filePath='admin/'+H.user.id+'/'+crypto.randomUUID()+'.mp3';let uploaded=false;
+ const filePath='admin/'+H.user.id+'/'+crypto.randomUUID()+'.mp3';let uploaded=false,published=false;
  try{
   hwMusicStatus('正在上传 MP3，请勿关闭页面…');
   const uploadedResult=await u().storage.from('hw-audio').upload(filePath,mp3,{contentType:'audio/mpeg',upsert:false,cacheControl:'3600'});
@@ -131,14 +131,14 @@ $('hwMusicPublish').onclick=async()=>{
    body,language:'zh',image_url:coverUrl,audio_url:audioUrl,audio_title:title,audio_artist:artist,
    metrics:{likes:'0',replies:'0',reposts:'0',views:'0',bookmarks:'0'}
   });
-  if(error)throw error;
+  if(error)throw error;published=true;
   $('hwMusicFile').value='';$('hwMusicCover').value='';$('hwMusicTitle').value='';$('hwMusicArtist').value='';$('hwMusicBody').value='';
   $('hwMusicPreview').pause();$('hwMusicPreview').removeAttribute('src');$('hwMusicPreview').hidden=true;
   if(hwMusicPreviewUrl){URL.revokeObjectURL(hwMusicPreviewUrl);hwMusicPreviewUrl='';}
   hwMusicStatus('✅ 发布成功，玩家端可以播放这首歌。');
-  await v32Reload();
+  await v32Reload().catch(e=>console.warn('歌曲已发布，时间线刷新失败',e));
  }catch(e){
-  if(uploaded){try{await u().storage.from('hw-audio').remove([filePath]);}catch(cleanupError){console.warn('音频上传清理失败',cleanupError);}}
+  if(uploaded&&!published){try{await u().storage.from('hw-audio').remove([filePath]);}catch(cleanupError){console.warn('音频上传清理失败',cleanupError);}}
   hwMusicStatus('发布失败：'+H.errMsg(e),true);
  }finally{button.disabled=false;}
 };
