@@ -1598,21 +1598,22 @@ async function hwAllPlayerProfiles(){
  }
 }
 let hwDirectoryRefreshing=false;
-async function hwRefreshPublicDirectory(){
+async function hwRefreshPublicDirectory(sharedVersions=null){
  if(!C||hwDirectoryRefreshing||document.hidden)return;
  hwDirectoryRefreshing=true;
  try{
   if(hwPublicLoading)return;
-  const versions=await hwReadPublicVersions();
+  const versions=sharedVersions||await hwReadPublicVersions();
   if(hwPublicKnownGroups.has('profiles')&&hwPublicVersions.profiles===versions.profiles)return;
   const res=await hwAllPlayerProfiles();
   if(res.error)throw res.error;
   const profiles=res.data||[];
   hwPublicKnownGroups.add('profiles');hwPublicVersions.profiles=versions.profiles;
-  void hwPublicPersist();
-  const signature=list=>list.map(p=>[p.id,p.handle,p.display_name,p.avatar_url,p.badge_type].join(':')).join('|');
-  if(signature(profiles)===signature(cache.profiles))return;
+  const signature=list=>list.map(p=>[p.id,p.handle,p.display_name,p.avatar_url,p.cover_url,p.bio,p.badge_type].join(':')).join('|');
+  const changed=signature(profiles)!==signature(cache.profiles);
   cache.profiles=profiles;
+  void hwPublicPersist();
+  if(!changed)return;
   if(state.user)state.myProfile=profiles.find(p=>p.id===state.user.id)||state.myProfile;
   // Do not rebuild the whole page or erase a post/comment draft in progress.
   renderContactsPanel();renderCastSearch();
@@ -1620,9 +1621,7 @@ async function hwRefreshPublicDirectory(){
  }catch(e){console.warn('注册玩家联系人刷新失败',e)}
  finally{hwDirectoryRefreshing=false}
 }
-window.addEventListener('focus',()=>hwRefreshPublicDirectory());
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)hwRefreshPublicDirectory()});
-setInterval(()=>{if(!document.hidden)hwRefreshPublicDirectory()},90000);
+// Directory checks share one idle refresh with posts, likes and trends below.
 async function hwAllFollowRows(table,columns,first,second){
  const rows=[],pageSize=500;
  for(let offset=0;;offset+=pageSize){
@@ -2101,12 +2100,12 @@ function subscribe(){if(!C)return;
 function scheduleRefresh(){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>loadPublic(true),500)}
 
 let hwFollowsRefreshing=false;
-async function hwRefreshFollowRelations(){
+async function hwRefreshFollowRelations(sharedVersions=null){
  if(!C||hwFollowsRefreshing||document.hidden)return;
  hwFollowsRefreshing=true;
  try{
   if(hwPublicLoading)return;
-  const versions=await hwReadPublicVersions();
+  const versions=sharedVersions||await hwReadPublicVersions();
   if(hwPublicKnownGroups.has('social')&&hwPublicVersions.social===versions.social)return;
   const [likes,characters,players]=await Promise.all([
    C.from('hw_likes').select('post_id,user_id').limit(10000),
@@ -2130,18 +2129,16 @@ async function hwRefreshFollowRelations(){
  }catch(e){console.warn('关注关系刷新失败',e)}
  finally{hwFollowsRefreshing=false}
 }
-window.addEventListener('focus',()=>hwRefreshFollowRelations());
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)hwRefreshFollowRelations()});
-setInterval(()=>{if(!document.hidden)hwRefreshFollowRelations()},90000);
+// Follow checks are batched into the shared visible-page refresh.
 
 /* V39: refresh only the trend widget, not the entire page/chat, on cloud changes. */
 let trendFetchInProgress=false;
-async function refreshPublicTrends(){
+async function refreshPublicTrends(sharedVersions=null){
  if(!C||trendFetchInProgress)return;
  trendFetchInProgress=true;
  try{
   if(hwPublicLoading)return;
-  const versions=await hwReadPublicVersions();
+  const versions=sharedVersions||await hwReadPublicVersions();
   if(hwPublicKnownGroups.has('settings')&&hwPublicVersions.settings===versions.settings)return;
   const rows=await hwFetchPublicGroup('settings');
   hwPublicAdopt(rows);hwPublicKnownGroups.add('settings');hwPublicVersions.settings=versions.settings;
@@ -2149,9 +2146,32 @@ async function refreshPublicTrends(){
   renderPublicTrends();renderContactsPanel();renderCastSearch();
  }catch(e){console.warn('热点刷新失败',e)}finally{trendFetchInProgress=false}
 }
-window.addEventListener('focus',refreshPublicTrends);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPublicTrends()});
-setInterval(()=>{if(!document.hidden)refreshPublicTrends()},90000);
+// One revision check per visible refresh instead of three independent polls.
+let hwLastAttentionCheckAt=0,hwAttentionRefreshBusy=false;
+async function hwRefreshOnAttention(){
+ if(!C||document.hidden||hwAttentionRefreshBusy||hwPublicLoading)return;
+ const now=Date.now();
+ if(now-hwLastAttentionCheckAt<30000)return;
+ hwLastAttentionCheckAt=now;hwAttentionRefreshBusy=true;
+ try{
+  const versions=await hwReadPublicVersions();
+  const major=['posts','characters','music'];
+  if(major.some(group=>!hwPublicKnownGroups.has(group)||hwPublicVersions[group]!==versions[group])){
+   await loadPublic(true);
+  }else{
+   // Avoid rerendering a draft just because a follow count or trend changed.
+   await Promise.all([
+    hwRefreshPublicDirectory(versions),
+    hwRefreshFollowRelations(versions),
+    refreshPublicTrends(versions)
+   ]);
+  }
+ }catch(error){console.warn('轻量公开数据检查暂不可用',error)}
+ finally{hwAttentionRefreshBusy=false}
+}
+window.addEventListener('focus',hwRefreshOnAttention);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)hwRefreshOnAttention()});
+setInterval(()=>{if(!document.hidden)hwRefreshOnAttention()},120000);
 
 function restoreHash(){const h=decodeURIComponent(location.hash.replace(/^#/,''));if(h==='messages'){state.view='feed';history.replaceState(null,'','#feed');return;}if(h.startsWith('post:')){state.postId=h.slice(5);state.view='post'}else if(h.startsWith('profile:')){const match=/^profile:(character|user):(.+)$/.exec(h);if(match){state.profileKind=match[1];state.profileId=match[2];state.view='profile';}}else if(['feed','explore','messages','bookmarks','unread'].includes(h))state.view=h;}
 // Standalone picture viewer. It never changes the image's original post-opening action.
