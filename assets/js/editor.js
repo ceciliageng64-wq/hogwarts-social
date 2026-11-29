@@ -4428,11 +4428,21 @@ document.addEventListener('change',e=>{
  hwCharNotice.viewer='';hwCharNotice.items=[];hwCharNoticeBadge();
  Promise.resolve().then(()=>hwCharNoticeRefresh()).catch(console.warn);
 },true);
-window.addEventListener('focus',()=>{if(state.clientMode==='developer')hwCharNoticeRefresh().catch(console.warn)});
+// Realtime still updates immediately. Fallback polling is deliberately slow:
+ // do not download the same mention list every 10 seconds in an idle admin tab.
+let hwNoticeIdleLast=0;
+function hwNoticeIdleRefresh(){
+ if(state.clientMode!=='developer'||document.hidden)return;
+ const now=Date.now();
+ if(now-hwNoticeIdleLast<60000)return;
+ hwNoticeIdleLast=now;
+ hwCharNoticeRefresh().catch(console.warn);
+}
+window.addEventListener('focus',hwNoticeIdleRefresh);
 if(window.HWCloud?.client)window.HWCloud.client.channel('hw-dev-character-mentions')
  .on('postgres_changes',{event:'*',schema:'public',table:'hw_mentions'},()=>hwCharNoticeRefresh().catch(console.warn)).subscribe();
-setInterval(()=>{if(state.clientMode==='developer'&&!document.hidden)hwCharNoticeRefresh().catch(console.warn)},10000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.clientMode==='developer')hwCharNoticeRefresh().catch(console.warn)});
+setInterval(hwNoticeIdleRefresh,60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)hwNoticeIdleRefresh()});
 window.addEventListener('hw:dev-mentions-refresh',()=>hwCharNoticeRefresh().catch(console.warn));
 
 
