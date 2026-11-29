@@ -99,9 +99,11 @@ async function hwAudioRangeResponse(cached,request){
 self.addEventListener('message',event=>{
  const message=event.data;if(message?.type!=='HW_CACHE_PUBLIC_AUDIO')return;
  const port=event.ports?.[0];
+ // Older active workers can ignore this message; the page uses a short ready timeout.
+ try{port?.postMessage({ready:true})}catch{}
  const task=hwPrefetchPublicAudio(String(message.url||'')).then(result=>{
-  try{port?.postMessage(result)}catch{}
- },error=>{try{port?.postMessage({ok:false,reason:'unexpected',message:String(error)})}catch{}});
+  try{port?.postMessage({done:true,result})}catch{}
+ },error=>{try{port?.postMessage({done:true,result:{ok:false,reason:'unexpected',message:String(error)}})}catch{}});
  event.waitUntil(task);
 });
 
