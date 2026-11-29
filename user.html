@@ -261,7 +261,7 @@ body.dark .account-danger{background:#281316!important;color:#ff8496!important}
 </style>
 
 <style id="hw-private-messages-disabled">
-/* Hide DM entry points and preserve existing messages in cloud storage. */
+/* Private messaging is disabled; no chat data is loaded or displayed. */
 .nav-item[data-view="messages"],
 #content [data-action="start-dm"],
 #content [data-action^="dm-"],
@@ -280,7 +280,6 @@ body.dark .account-danger{background:#281316!important;color:#ff8496!important}
       <button class="nav-item active" data-view="feed"><span class="nav-ico">⌂</span><span>首页</span></button>
       <button class="nav-item" data-view="explore"><span class="nav-ico">⌕</span><span>探索</span></button>
       <button class="nav-item" data-view="unread" hidden><span class="nav-ico">◉</span><span>未浏览动态</span><span class="hw-unread-nav-badge" id="hw-unread-nav-count" hidden>0</span></button>
- <button class="nav-item" data-view="messages" hidden aria-hidden="true" tabindex="-1"><span class="nav-ico">✉</span><span>私信</span></button>
       <button class="nav-item" data-view="bookmarks"><span class="nav-ico">♧</span><span>书签</span></button>
       <button class="nav-item" data-view="me"><span class="nav-ico">♙</span><span>个人资料</span></button>
     </div>
@@ -1118,7 +1117,7 @@ function musicShareCard(post){
   +'<button type="button" class="hw-song-play-trigger" data-action="music-play" data-id="'+E(post.id)+'" aria-label="播放 '+E(title)+'">▶ 播放这首歌</button></section>';
 }
 function postCard(post,opts={}){const a=authorOf(post),self=state.user&&post.author_kind==='user'&&post.user_id===state.user.id;const quote=post.quote_id&&postById(post.quote_id);const hwUnreadMarker=hwUnreadIsNew(post)?'<span class="hw-unread-dot" aria-label="未浏览"></span>':"";return `<article class="post" data-post-id="${E(post.id)}" data-hw-unread-id="${hwUnreadIsNew(post)?E(post.id):""}" style="${opts.depth?'padding-left:'+(10+Math.min(opts.depth,4)*11)+'px':''}">
- ${authorLink(a)}<div class="post-body"><div class="author"><strong data-action="profile" data-kind="${a.kind}" data-id="${E(a.id)}">${E(a.name)}</strong>${authorBadge(a)}<span class="handle">@${E(a.handle)} · ${E(hwStoryLabel(post))}</span>${hwUnreadMarker}${a.kind==='character'&&!isRandomCommenter(a)?`<button class="post-dm-shortcut" data-action="start-dm" data-id="${E(a.id)}" title="给 ${E(a.name)} 发私信">✉ 私信</button>`:''}</div>
+ ${authorLink(a)}<div class="post-body"><div class="author"><strong data-action="profile" data-kind="${a.kind}" data-id="${E(a.id)}">${E(a.name)}</strong>${authorBadge(a)}<span class="handle">@${E(a.handle)} · ${E(hwStoryLabel(post))}</span>${hwUnreadMarker}</div>
  ${post.parent_id?`<div class="reply-banner">回复给 @${E(authorOf(postById(post.parent_id)||{}).handle||'')}</div>`:''}
  <div class="bodytext" data-action="post" data-id="${E(post.id)}">${mentionLink(post.body)}</div>
  ${musicShareCard(post)}
@@ -1147,13 +1146,11 @@ function hwFollowDirectoryButton(p){
 function hwExploreDirectoryResults(){
  const entries=hwDirectorySearch(state.castSearch);
  return entries.map(p=>{
-  const isChar=p.kind==='character';
   return '<div class="post" style="align-items:center">'+authorLink(p)
    +'<div style="flex:1;min-width:0"><strong data-action="profile" data-kind="'+p.kind+'" data-id="'+E(p.id)+'" style="cursor:pointer">'+E(p.name)+' '+authorBadge(p)+'</strong>'
    +'<div class="muted">@'+E(p.handle)+(p.bio?' · '+E(p.bio.slice(0,75)):'')+'</div></div>'
    +'<button class="small-outline" data-action="profile" data-kind="'+p.kind+'" data-id="'+E(p.id)+'">主页</button>'
    +hwFollowDirectoryButton(p)
-   +(isChar?'<button class="small-outline" data-action="start-dm" data-id="'+E(p.id)+'">✉ 私信</button>':'<button type="button" class="small-outline" title="仅作展示，玩家之间暂不支持私信" aria-label="私信（暂不可用）">✉ 私信</button>')
    +'</div>';
  }).join('')||'<div class="empty">没有符合搜索条件的账号。</div>';
 }
@@ -1193,7 +1190,7 @@ function renderProfile(){
  const title={posts:'帖子',replies:'回复',media:'媒体',likes:'喜欢'};
  const selected=contents[tab]||posts;
  const followers=kind==='character'?cache.follows.filter(x=>x.character_id===p.id).length:0;
- const otherActions=isMe?`<button class="small-outline" data-action="edit-profile">编辑个人资料</button>`:kind==='character'&&!isRandomCommenter(p)?`<div class="profile-top-actions"><button class="small-outline" data-action="follow" data-id="${E(p.id)}">${hwFollowLabel('character',p.id)}</button><button class="small-outline" data-action="start-dm" data-id="${E(p.id)}">发私信</button></div>`:kind==='user'?'<div class="profile-top-actions"><button class="small-outline" data-action="follow-user" data-id="'+E(p.id)+'">'+hwFollowLabel('user',p.id)+'</button><button type="button" class="small-outline" title="仅作展示，玩家之间暂不支持私信" aria-label="私信（暂不可用）">发私信</button></div>':'';
+ const otherActions=isMe?`<button class="small-outline" data-action="edit-profile">编辑个人资料</button>`:kind==='character'&&!isRandomCommenter(p)?`<div class="profile-top-actions"><button class="small-outline" data-action="follow" data-id="${E(p.id)}">${hwFollowLabel('character',p.id)}</button></div>`:kind==='user'?'<div class="profile-top-actions"><button class="small-outline" data-action="follow-user" data-id="'+E(p.id)+'">'+hwFollowLabel('user',p.id)+'</button></div>':'';
  const following=kind==='character'?p.meta?.following:formatNum(hwTotalFollowing(p.id));
  const followersLabel=kind==='character'?p.meta?.followers:formatNum(hwPlayerFollowers(p.id));
  const emptyText=tab==='replies'?'还没有公开回复。':tab==='media'?'还没有发布图片或音乐。':tab==='likes'?'还没有喜欢的帖子。':'这里暂时没有动态。';
@@ -1524,7 +1521,7 @@ function renderPage(){if(state.view==='messages')state.view='feed';document.body
  if(secretEl)secretEl.hidden=!state.bannerVisible;const brandLine=document.querySelector('.brand-line');if(brandLine)brandLine.hidden=state.view==='profile';
  const me=state.myProfile;if(navCurrent)navCurrent.innerHTML=`${avatar(me?.avatar_url,me?.display_name||'游客')}<span class="nav-user-name">${E(me?.display_name||'游客模式')}<br><small>${E(me?'@'+me.handle:'登录后可互动')}</small></span>`;
  if(identity)identity.innerHTML=me?`<h2>欢迎回来</h2><p>${E(me.display_name)} · @${E(me.handle)}</p><div style="display:flex;gap:7px;flex-wrap:wrap"><button class="small-outline" data-action="edit-me">编辑我的资料</button><button class="small-outline" data-action="sign-out">退出登录</button><button class="small-outline account-danger" data-action="delete-account">注销账号</button></div>`:`<h2>欢迎来到霍格沃茨</h2><p>游客直接看剧情，不用注册。要点赞、评论时，编一个游戏账号和密码即可。<br><small>🎮 玩家登录与开发者后台独立，互不退出或覆盖。</small></p><button class="primary" data-action="login">🎮 游戏账号 / 游客</button>`;
- if(content)content.innerHTML=({feed:renderFeed,post:renderDetail,explore:renderExplore,profile:renderProfile,me:renderProfile,messages:renderMessages,bookmarks:renderBookmarks,unread:hwUnreadPage})[state.view]?.()||renderFeed();hwMusicSyncControls();hwChristmasSync();hwClientDmDrawNav();hwWorldClockTick();
+ if(content)content.innerHTML=({feed:renderFeed,post:renderDetail,explore:renderExplore,profile:renderProfile,me:renderProfile,bookmarks:renderBookmarks,unread:hwUnreadPage})[state.view]?.()||renderFeed();hwMusicSyncControls();hwChristmasSync();hwClientDmDrawNav();hwWorldClockTick();
  renderContactsPanel();renderCastSearch();
  const sc=$('chat-scroll');if(sc)sc.scrollTop=sc.scrollHeight;hwUnreadBadge();requestAnimationFrame(hwUnreadWatch);
 }
@@ -1589,15 +1586,15 @@ async function loadPublic(silent=false){if(!C){setNotice('Supabase 客户端未�
  if(!(state.editingProfile&&state.view==='profile'&&state.profileKind==='user'))renderPage();
  }catch(e){const msg=H.errMsg(e);console.warn(e);setNotice('尚未连接到云端数据：'+msg+'。请检查网络连接或联系网站维护人员。');renderPage()}
 }
-async function loadPrivate(){if(!state.user||!C)return;
- try{const[bookmarks,convs]=await Promise.all([C.from('hw_bookmarks').select('post_id,user_id').eq('user_id',state.user.id),C.from('hw_conversations').select('*').eq('user_id',state.user.id).order('created_at',{ascending:false})]);
- if(bookmarks.error||convs.error)throw bookmarks.error||convs.error;
- cache.bookmarks=bookmarks.data||[];cache.conversations=convs.data||[];if(!cache.conversations.some(x=>x.id===state.dmConversationId))state.dmConversationId=cache.conversations[0]?.id||'';
- if(cache.conversations.length){const ids=cache.conversations.map(x=>x.id);const msgs=await C.from('hw_messages').select('*').in('conversation_id',ids).order('created_at',{ascending:true}).limit(2000);if(msgs.error)throw msgs.error;cache.messages=msgs.data||[];
-  await Promise.all(cache.messages.filter(x=>x.image_url&&x.image_url.startsWith('private:')).map(async x=>{try{x.image_resolved=cache.dmImages[x.image_url]||await H.signedPrivate(x.image_url);cache.dmImages[x.image_url]=x.image_resolved}catch(e){console.warn(e)}}));
- }else cache.messages=[];
- if(state.view==='messages'||state.view==='bookmarks')renderPage();else hwClientDmDrawNav();
- }catch(e){toast('私有数据读取失败：'+H.errMsg(e))}
+async function loadPrivate(){
+ if(!state.user||!C)return;
+ try{
+  const {data,error}=await C.from('hw_bookmarks').select('post_id,user_id').eq('user_id',state.user.id);
+  if(error)throw error;
+  cache.bookmarks=data||[];
+  cache.conversations=[];cache.messages=[];cache.dmImages={};state.dmConversationId='';
+  if(state.view==='bookmarks')renderPage();
+ }catch(e){toast('书签读取失败：'+H.errMsg(e))}
 }
 async function ensureSignedInReady(){if(!state.user)return false;if(state.myProfile)return true;try{state.myProfile=await H.ensureUserProfile();return true}catch(e){toast('建立个人资料失败：'+H.errMsg(e));return false}}
 function navigate(view,opts={}){
@@ -1931,7 +1928,7 @@ function subscribe(){if(!C)return;
  if(publicChannel)C.removeChannel(publicChannel);
  publicChannel=C.channel('hw-public-v27').on('postgres_changes',{event:'*',schema:'public',table:'hw_posts'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_characters'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_profiles'},hwRefreshPublicDirectory).on('postgres_changes',{event:'*',schema:'public',table:'hw_likes'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_follows'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_user_follows'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_site_settings',filter:'key=eq.public_trends'},refreshPublicTrends).on('postgres_changes',{event:'*',schema:'public',table:'hw_site_settings',filter:'key=eq.public_cast_ids'},scheduleRefresh).subscribe();
  if(personalChannel)C.removeChannel(personalChannel);
- if(state.user)personalChannel=C.channel('hw-personal-'+state.user.id).on('postgres_changes',{event:'*',schema:'public',table:'hw_messages'},()=>loadPrivate()).on('postgres_changes',{event:'*',schema:'public',table:'hw_conversations'},()=>loadPrivate()).on('postgres_changes',{event:'*',schema:'public',table:'hw_mentions'},()=>hwLoadMentions()).subscribe();}
+ if(state.user)personalChannel=C.channel('hw-personal-'+state.user.id).on('postgres_changes',{event:'*',schema:'public',table:'hw_mentions'},()=>hwLoadMentions()).subscribe();}
 function scheduleRefresh(){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>loadPublic(true),500)}
 
 let hwFollowsRefreshing=false;
