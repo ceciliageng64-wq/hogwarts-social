@@ -135,6 +135,15 @@ body.dark .message-layout .dm-delete-conversation{background:#40141d;color:#ffb4
 }
 @media(max-width:355px){.hw-music-main{gap:6px}.hw-music-cover{flex-basis:35px;width:35px;height:35px}.hw-music-actions button{width:19px}.hw-music-actions .hw-music-toggle{width:29px;height:29px}}
 @media(prefers-reduced-motion:reduce){.hw-music-float.is-playing>img{animation:none}}
+
+/* Standalone public music library: no invented character avatar or post identity. */
+.hw-independent-music{margin:0;border-bottom:1px solid var(--line);padding:10px 15px 12px}
+.hw-independent-music-header{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap;margin:3px 0 8px}
+.hw-independent-music-header strong{font-size:15px}
+.hw-independent-music-header small{font-size:11px;color:var(--sub)}
+.hw-independent-music-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:10px}
+.hw-independent-music-grid>.hw-song-share{margin:0;min-width:0}
+body.hw-christmas .hw-independent-music{background:rgba(117,28,26,.8);border-color:var(--line)}
 </style>
 
 <style>
@@ -445,7 +454,7 @@ const icons={
  view:'<path d="M4 20V12M9 20V7M14 20V14M19 20V3"/>'};
 const svg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${icons[k]||''}</svg>`;
 const clientId=()=>typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function'?crypto.randomUUID():'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,14);
-const cache={characters:[],posts:[],profiles:[],likes:[],follows:[],userFollows:[],bookmarks:[],conversations:[],messages:[],dmImages:{},characterLikes:{},mentions:[]};
+const cache={musicLibrary:[],characters:[],posts:[],profiles:[],likes:[],follows:[],userFollows:[],bookmarks:[],conversations:[],messages:[],dmImages:{},characterLikes:{},mentions:[]};
 const safeStorage={getItem(key){try{return localStorage.getItem(key)}catch{return null}},setItem(key,val){try{localStorage.setItem(key,val)}catch{}}};
 const state={view:'feed',profileKind:'character',profileId:'',postId:'',replyTo:'',quoteId:'',profileTab:'posts',theme:safeStorage.getItem('hw27-theme')||'light',user:null,myProfile:null,loggedIn:false,authReady:false,composerImage:null,dmConversationId:'',dmFile:null,uploading:false,editingProfile:false,dmLoading:false,bannerVisible:false,error:'',busy:false};
 // Remember the exact feed item and its viewport offset before opening a post.
@@ -1090,7 +1099,18 @@ function postCard(post,opts={}){const a=authorOf(post),self=state.user&&post.aut
 function feedComposer(targetId=''){const me=state.myProfile;const target=targetId?postById(targetId):null;return `<div class="composer">${avatar(me?.avatar_url,me?.display_name||'游客')}<div class="compose-side"><textarea id="compose-body" maxlength="12000" rows="2" placeholder="${target?'回复这条帖子…':'有什么新鲜事？'}"></textarea><div id="hw-mention-picker" class="hw-mention-picker" hidden></div>
  ${target?`<div class="reply-banner">正在回复 @${E(authorOf(target).handle)}</div>`:''}
  <div class="compose-actions"><label for="user-post-file">🖼 上传图片</label><span id="compose-file-label" class="time-tag"></span><button class="primary" data-action="submit-post" data-parent="${E(targetId)}">${target?'回复':'发布'}</button></div></div></div>`;}
-function renderFeed(){const tops=cache.posts.filter(x=>!x.parent_id&&visibleLocalePost(x)&&isPublicCastPost(x)&&hwStoryStamp(x)<=hwWorldNow()+1000).sort(hwStorySort);return `<div>${state.user?feedComposer():`<div class="composer" style="align-items:center;justify-content:space-between"><span class="muted">游客可以浏览时间线，登录后发帖与互动。</span><button class="primary" data-action="login">登录</button></div>`}${tops.length?tops.map(x=>postCard(x)).join(''):`<div class="empty"><strong>霍格沃茨还没有公开动态</strong>校园动态尚未发布，请稍后再来看看。</div>`}</div>`;}
+function hwMusicLibraryPost(item){
+ return {id:'library:'+item.id,author_kind:'library',audio_url:item.audio_url,
+  audio_title:item.title,audio_artist:item.artist,image_url:item.cover_url||'',body:item.description||''};
+}
+function hwPublicMusicLibrary(){
+ const items=(cache.musicLibrary||[]).filter(x=>/^https:\/\//i.test(String(x.audio_url||'')));
+ if(!items.length)return '';
+ return '<section class="hw-independent-music" aria-label="开发端音乐区">'
+  +'<div class="hw-independent-music-header"><strong>🎵 音乐区</strong><small>开发端音乐库 · 非人物发帖</small></div>'
+  +'<div class="hw-independent-music-grid">'+items.slice(0,24).map(song=>musicShareCard(hwMusicLibraryPost(song))).join('')+'</div></section>';
+}
+function renderFeed(){const tops=cache.posts.filter(x=>!x.parent_id&&visibleLocalePost(x)&&isPublicCastPost(x)&&hwStoryStamp(x)<=hwWorldNow()+1000).sort(hwStorySort);return `<div>${state.user?feedComposer():`<div class="composer" style="align-items:center;justify-content:space-between"><span class="muted">游客可以浏览时间线，登录后发帖与互动。</span><button class="primary" data-action="login">登录</button></div>`}${hwPublicMusicLibrary()}${tops.length?tops.map(x=>postCard(x)).join(''):`<div class="empty"><strong>霍格沃茨还没有公开动态</strong>校园动态尚未发布，请稍后再来看看。</div>`}</div>`;}
 function tree(parent,depth=0,seen=new Set()){if(depth>16)return '';return repliesTo(parent).map(r=>{if(seen.has(r.id))return '';const ns=new Set(seen);ns.add(r.id);return `<div class="threadline" style="margin-left:${Math.min(depth,4)*8+8}px">${postCard(r,{depth})}${tree(r.id,depth+1,ns)}</div>`}).join('')}
 function renderDetail(){const p=postById(state.postId);if(!p)return `<div class="empty">这条帖子尚不存在或已被删除。</div>`;return `${postCard(p)}${state.user?feedComposer(state.replyTo||p.id):`<div class="composer"><span class="muted">登录后可以参与楼中楼回复。</span><button class="primary" data-action="login">登录</button></div>`}${tree(p.id)}`;}
 
@@ -1222,7 +1242,7 @@ function hwMusicClock(t){
  const n=Math.floor(t);return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
 }
 function hwMusicTracks(){
- return cache.posts.filter(p=>!p.parent_id&&/^https:\/\//i.test(String(p.audio_url||''))&&visibleLocalePost(p)&&isPublicCastPost(p)&&hwStoryStamp(p)<=hwWorldNow()+1000).sort(hwStorySort);
+ return [...cache.posts.filter(p=>!p.parent_id&&/^https:\/\//i.test(String(p.audio_url||''))&&visibleLocalePost(p)&&isPublicCastPost(p)&&hwStoryStamp(p)<=hwWorldNow()+1000).sort(hwStorySort),...(cache.musicLibrary||[]).filter(p=>p.audio_url).map(hwMusicLibraryPost)];
 }
 function hwMusicSize(){return {w:window.innerWidth<=600?62:68,h:window.innerWidth<=600?68:74};}
 function hwMusicClamp(value,lo,hi){return Math.max(lo,Math.min(hi,value));}
@@ -1326,7 +1346,7 @@ function hwMusicUsePost(post){
  hwMusicShow();hwMusicSyncControls();return true;
 }
 function hwMusicPlayPost(id){
- const post=cache.posts.find(p=>p.id===id);
+ const post=cache.posts.find(p=>p.id===id)||(cache.musicLibrary||[]).filter(p=>'library:'+p.id===id).map(hwMusicLibraryPost)[0];
  if(!post||!hwMusicUsePost(post))return;
  const result=hwMusicUI.audio.play();
  if(result&&typeof result.catch==='function')result.catch(e=>{
@@ -1415,6 +1435,11 @@ const hwChristmas={on:false};
 try{hwChristmas.on=window.localStorage.getItem('hw-christmas-mode')==='on';}catch(error){}
 function hwChristmasTrack(){
  const wanted='alliwantforchristmasisyou';
+ const library=(cache.musicLibrary||[]).filter(p=>p.category==='christmas'&&p.audio_url);
+ const exact=library.find(p=>String(p.title||'').toLowerCase().replace(/[^a-z0-9]/g,'')===wanted
+  &&String(p.artist||'').toLowerCase().includes('mariah'));
+ if(exact)return hwMusicLibraryPost(exact);
+ if(library.length)return hwMusicLibraryPost(library[0]);
  return cache.posts.find(p=>!p.parent_id&&p.audio_url
   &&String(p.audio_title||'').toLowerCase().replace(/[^a-z0-9]/g,'')===wanted
   &&String(p.audio_artist||'').toLowerCase().includes('mariah'))||null;
@@ -1512,6 +1537,15 @@ async function loadPublic(silent=false){if(!C){setNotice('Supabase 客户端未�
  C.from('hw_characters').select('*').order('name').limit(1000),C.from('hw_posts').select('*').order('created_at',{ascending:false}).limit(3000),hwAllPlayerProfiles(),C.from('hw_likes').select('post_id,user_id').limit(10000),hwAllFollowRows('hw_follows','character_id,user_id','user_id','character_id'),hwAllFollowRows('hw_user_follows','follower_user_id,followed_user_id','follower_user_id','followed_user_id'),C.from('hw_site_settings').select('value').eq('key','public_trends').maybeSingle(),C.from('hw_site_settings').select('value').eq('key','public_cast_ids').maybeSingle(),C.from('hw_site_settings').select('value').eq('key','public_character_profile_likes').maybeSingle()]);
  for(const r of [chars,posts,profiles,likes,follows,userFollows,trends,castDirectory,characterLikes])if(r.error)throw r.error;
  Object.assign(cache,{characters:chars.data||[],posts:posts.data||[],profiles:profiles.data||[],likes:likes.data||[],follows:follows.data||[],userFollows:userFollows.data||[],trends:Array.isArray(trends.data?.value)?trends.data.value:null,castIds:Array.isArray(castDirectory.data?.value)?castDirectory.data.value:null,characterLikes:characterLikes.data?.value&&typeof characterLikes.data.value==='object'&&!Array.isArray(characterLikes.data.value)?characterLikes.data.value:{}});setNotice('');renderPublicTrends();
+ // Independent developer library is optional data: a temporary library query
+ // error must not break ordinary posts, comments, messages or profiles.
+ try{
+  const musicResult=await C.from('hw_music_library')
+   .select('id,title,artist,description,category,audio_url,cover_url,created_at')
+   .order('created_at',{ascending:false}).limit(250);
+  if(musicResult.error)throw musicResult.error;
+  cache.musicLibrary=musicResult.data||[];
+ }catch(error){console.warn('独立音乐库暂不可用',error);}
  if(state.user){state.myProfile=cache.profiles.find(x=>x.id===state.user.id)||state.myProfile;}
  if(!(state.editingProfile&&state.view==='profile'&&state.profileKind==='user'))renderPage();
  }catch(e){const msg=H.errMsg(e);console.warn(e);setNotice('尚未连接到云端数据：'+msg+'。请检查网络连接或联系网站维护人员。');renderPage()}
