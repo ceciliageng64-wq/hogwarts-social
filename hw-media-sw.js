@@ -37,7 +37,18 @@ async function hwStorePicture(cache,request,response){
  }catch{/* Browser still serves the already downloaded image. */}
 }
 self.addEventListener('install',()=>self.skipWaiting());
-self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+ await self.clients.claim();
+ // Legacy cache versions may have stored opaque cross-origin images,
+ // which some browsers count as ~7 MB each regardless of actual size.
+ try{
+  const cache=await caches.open(HW_IMAGE_CACHE);
+  for(const request of await cache.keys()){
+   const cached=await cache.match(request);
+   if(cached?.type==='opaque')await cache.delete(request);
+  }
+ }catch{/* Never stop the site from loading because of a cache cleanup issue. */}
+})()));
 self.addEventListener('fetch',event=>{
  const request=event.request;
  if(!hwIsPublicImage(request))return;
@@ -54,7 +65,9 @@ self.addEventListener('fetch',event=>{
   if(!inFlight){
    inFlight=(async()=>{
     const response=await fetch(request);
-    if(response&&(response.ok||response.type==='opaque')){
+    // Opaque cross-origin responses inflate browser quota and can hide 404 errors.
+    // CORS-enabled public images still get persistent caching.
+    if(response&&response.ok&&response.type!=='opaque'){
      const saving=hwStorePicture(cache,request,response).catch(()=>{});
      event.waitUntil(saving);
      saving.then(()=>{if(HW_PENDING_IMAGES.get(key)===inFlight)HW_PENDING_IMAGES.delete(key)});
