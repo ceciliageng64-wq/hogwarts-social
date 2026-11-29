@@ -5,6 +5,7 @@
 (function(){
  'use strict';
  const ENABLED=false;
+ const IMAGEKIT_ENDPOINT='https://ik.imagekit.io/hogwartssocial';
  const FUNCTION_NAME='hw-imagekit-upload';
  async function upload(client,file,{role='user',purpose='post'}={}){
   if(!ENABLED)throw Error('ImageKit 媒体迁移尚未启用');
@@ -17,7 +18,7 @@
   const {data,error}=await client.functions.invoke(FUNCTION_NAME,{body:form});
   if(error)throw Error('ImageKit 上传暂不可用，请稍后重试');
   const result=data&&typeof data==='object'?data:{};
-  if(result.provider!=='imagekit'||typeof result.url!=='string'||!/^https:\/\/ik\.imagekit\.io\/[a-z0-9_-]+\//i.test(result.url)||!result.fileId||Number(result.size)!==file.size){
+  if(result.provider!=='imagekit'||typeof result.url!=='string'||!result.url.startsWith(IMAGEKIT_ENDPOINT+'/')||!result.fileId||Number(result.size)!==file.size){
    throw Error('ImageKit 文件验证未通过，暂不保存媒体地址');
   }
   return result.url;
