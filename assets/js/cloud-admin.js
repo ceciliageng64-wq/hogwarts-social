@@ -83,11 +83,24 @@ hwMusicPanel.innerHTML='<summary>🎵 分享歌曲 · 上传 MP3</summary>'
  +'<label>MP3（不超过 20 MB）<input id="hwMusicFile" type="file" accept=".mp3,audio/mpeg"></label>'
  +'<audio id="hwMusicPreview" controls preload="metadata" style="width:100%" hidden></audio>'
  +'<label>歌曲封面（可选）<input id="hwMusicCover" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>'
+ +'<div class="hw-mini" id="hwMusicCoverHint">此处才是歌曲卡片封面，和普通主帖的「上传正文配图」互不关联。</div>'
+ +'<img id="hwMusicCoverPreview" alt="即将发布的歌曲封面" hidden style="display:block;width:110px;height:110px;object-fit:cover;border-radius:12px;border:1px solid #d1e5f5">'
  +'<button type="button" id="hwMusicPublish" class="hw-primary">🎵 发布歌曲帖</button>'
- +'<div class="hw-mini" role="status" id="hwMusicStatus">发布到玩家首页、人物主页和帖子详情，玩家可以直接播放。</div></div>';
+ +'<div class="hw-mini" role="status" id="hwMusicStatus">发布到玩家首页、人物主页和帖子详情，玩家可以直接播放。</div>'
+ +'<details id="hwMusicExistingBox" style="margin-top:12px;border-top:1px solid #d1e5f5;padding-top:12px">'
+ +'<summary style="font-weight:700;cursor:pointer">🖼 给已发布的歌曲补充 / 更换封面</summary>'
+ +'<div style="display:grid;gap:8px;margin-top:10px">'
+ +'<label>选择已发布的歌曲<select id="hwMusicExisting"><option value="">请先选择歌曲</option></select></label>'
+ +'<div id="hwMusicExistingCoverInfo" class="hw-mini">选中歌曲后可查看当前封面。</div>'
+ +'<img id="hwMusicExistingPreview" alt="当前或新选择的歌曲封面" hidden style="display:block;width:110px;height:110px;object-fit:cover;border-radius:12px;border:1px solid #d1e5f5">'
+ +'<label>上传封面图片（不需要重新上传 MP3）<input type="file" id="hwMusicExistingCover" accept="image/jpeg,image/png,image/webp,image/gif"></label>'
+ +'<button type="button" id="hwMusicExistingSave" class="hw-primary">保存这首歌曲的封面</button>'
+ +'<div id="hwMusicExistingStatus" class="hw-mini" role="status">修改后原歌曲、评论、点赞和音频地址都保持不变。</div>'
+ +'</div></details>'
+ +'</div>';
 $('hwCloudAuthTools')?.prepend(hwMusicPanel);
 const hwMusicCSS=document.createElement('style');
-hwMusicCSS.textContent='#hwMusicPanel{margin:3px 0 12px;padding:10px;border:1px solid #d1e5f5;border-radius:12px;background:#f5faff}#hwMusicPanel summary{font-weight:750;color:#12649c;cursor:pointer}#hwMusicPanel label{display:grid;gap:5px}#hwMusicPanel audio[hidden]{display:none}';
+hwMusicCSS.textContent='#hwMusicPanel{margin:3px 0 12px;padding:10px;border:1px solid #d1e5f5;border-radius:12px;background:#f5faff}#hwMusicPanel summary{font-weight:750;color:#12649c;cursor:pointer}#hwMusicPanel label{display:grid;gap:5px}#hwMusicPanel audio[hidden],#hwMusicPanel img[hidden]{display:none}';
 document.head.append(hwMusicCSS);
 let hwMusicPreviewUrl='';
 function hwMusicStatus(message,error=false){const el=$('hwMusicStatus');el.textContent=message;el.style.color=error?'#b42335':'#536471';}
@@ -98,6 +111,81 @@ function hwMusicRefreshAuthors(){
  select.innerHTML=people.length?people.map(p=>'<option value="'+S(p.id)+'">'+S(p.name)+' (@'+S(p.handle||'')+')</option>').join(''):'<option value="">请先发布人物库</option>';
  if(people.some(p=>String(p.id)===selected))select.value=selected;
 }
+
+const hwMusicCoverTypes=['image/jpeg','image/png','image/webp','image/gif'];
+function hwMusicCoverCheck(file){
+ if(!file)throw Error('请选择封面图片');
+ if(!hwMusicCoverTypes.includes(file.type)||file.size>10*1024*1024||file.size===0)throw Error('请上传不超过 10 MB 的 JPG、PNG、WebP 或 GIF 图片');
+}
+let hwMusicNewCoverObject='',hwMusicEditCoverObject='';
+function hwMusicReleasePreview(which){
+ const key=which==='new'?'hwMusicNewCoverObject':'hwMusicEditCoverObject';
+ if(which==='new'&&hwMusicNewCoverObject){URL.revokeObjectURL(hwMusicNewCoverObject);hwMusicNewCoverObject='';}
+ if(which==='edit'&&hwMusicEditCoverObject){URL.revokeObjectURL(hwMusicEditCoverObject);hwMusicEditCoverObject='';}
+}
+$('hwMusicCover').onchange=e=>{
+ const image=$('hwMusicCoverPreview'),hint=$('hwMusicCoverHint'),file=e.target.files?.[0];
+ hwMusicReleasePreview('new');image.hidden=true;image.removeAttribute('src');
+ if(!file){hint.textContent='未选择歌曲封面。歌曲卡片会使用默认音符图案。';return;}
+ try{
+  hwMusicCoverCheck(file);
+  hwMusicNewCoverObject=URL.createObjectURL(file);image.src=hwMusicNewCoverObject;image.hidden=false;
+  hint.textContent='已选择歌曲封面：'+file.name+'。点击「发布歌曲帖」才会保存到云端。';
+ }catch(error){hint.textContent=error.message;hwMusicStatus(error.message,true);e.target.value='';}
+};
+function hwMusicRefreshPublished(){
+ const select=$('hwMusicExisting'),current=select.value;
+ const songs=v32.posts.filter(p=>p.author_kind==='character'&&p.audio_url);
+ select.innerHTML='<option value="">请选择要修改封面的歌曲</option>'+songs.map(p=>
+  '<option value="'+S(p.id)+'">'+S((p.audio_title||'未命名歌曲')+' · '+(p.audio_artist||'未知歌手')+(p.image_url?' · 已有封面':' · 无封面'))+'</option>'
+ ).join('');
+ if(songs.some(p=>p.id===current))select.value=current;
+ hwMusicExistingRender();
+}
+function hwMusicExistingRender(){
+ const image=$('hwMusicExistingPreview'),note=$('hwMusicExistingCoverInfo'),id=$('hwMusicExisting').value;
+ const file=$('hwMusicExistingCover').files?.[0],post=v32.posts.find(p=>p.id===id&&p.audio_url&&p.author_kind==='character');
+ image.hidden=true;image.removeAttribute('src');
+ if(!post){note.textContent='选择歌曲后，上传封面并点击保存。';return;}
+ if(file&&hwMusicEditCoverObject){image.src=hwMusicEditCoverObject;image.hidden=false;note.textContent='待保存的新封面：'+file.name;return;}
+ if(post.image_url){image.src=post.image_url;image.hidden=false;note.textContent='当前歌曲已经有封面；可上传新图片进行替换。';return;}
+ note.textContent='这首歌曲目前没有保存封面，请在下方选择图片。';
+}
+$('hwMusicExisting').onchange=()=>{
+ hwMusicReleasePreview('edit');$('hwMusicExistingCover').value='';
+ hwMusicExistingRender();$('hwMusicExistingStatus').textContent='';
+};
+$('hwMusicExistingCover').onchange=e=>{
+ hwMusicReleasePreview('edit');
+ const file=e.target.files?.[0];
+ if(file){try{hwMusicCoverCheck(file);hwMusicEditCoverObject=URL.createObjectURL(file);}catch(error){e.target.value='';$('hwMusicExistingStatus').textContent=error.message;}}
+ hwMusicExistingRender();
+};
+$('hwMusicExistingSave').onclick=async()=>{
+ const id=$('hwMusicExisting').value,post=v32.posts.find(p=>p.id===id&&p.audio_url&&p.author_kind==='character');
+ const file=$('hwMusicExistingCover').files?.[0],message=$('hwMusicExistingStatus');
+ if(!admin||!H.user){message.textContent='请先以开发者身份登录。';return;}
+ if(!post){message.textContent='请选择一条已发布的歌曲。';return;}
+ try{hwMusicCoverCheck(file);}catch(error){message.textContent=error.message;return;}
+ const button=$('hwMusicExistingSave');
+ if(button.disabled)return;
+ button.disabled=true;message.textContent='正在上传新封面并关联歌曲…';
+ try{
+  const url=await H.uploadPublic(file,'admin');
+  const {data,error}=await u().from('hw_posts').update({image_url:url})
+   .eq('id',id).eq('author_kind','character').select('id,image_url').maybeSingle();
+  if(error)throw error;
+  if(!data||data.image_url!==url)throw Error('封面地址未能写入歌曲，请确认开发者权限。');
+  // Optimistically show the saved cover; the next cloud refresh also reads it.
+  post.image_url=url;
+  $('hwMusicExistingCover').value='';hwMusicReleasePreview('edit');
+  hwMusicRefreshPublished();
+  $('hwMusicExisting').value=id;hwMusicExistingRender();
+  message.textContent='✅ 封面已保存。客户端刷新后会显示；音频、点赞和评论均未修改。';
+  v32Reload().catch(e=>console.warn('歌曲封面已写入，但列表刷新失败',e));
+ }catch(error){message.textContent='封面保存失败：'+H.errMsg(error);}
+ finally{button.disabled=false;}
+};
 $('hwMusicFile').onchange=e=>{
  if(hwMusicPreviewUrl){URL.revokeObjectURL(hwMusicPreviewUrl);hwMusicPreviewUrl='';}
  const player=$('hwMusicPreview'),file=e.target.files?.[0];
@@ -116,7 +204,7 @@ $('hwMusicPublish').onclick=async()=>{
  if(!title||!artist){hwMusicStatus('歌名和歌手都需要填写。',true);return;}
  if(!mp3||!/\.mp3$/i.test(mp3.name)){hwMusicStatus('请选择 .mp3 文件。',true);return;}
  if(!mp3.size||mp3.size>20*1024*1024){hwMusicStatus('MP3 必须小于 20 MB。',true);return;}
- if(cover&&(!['image/jpeg','image/png','image/webp','image/gif'].includes(cover.type)||cover.size>10*1024*1024)){hwMusicStatus('封面应为不超过 10 MB 的图片。',true);return;}
+ if(cover){try{hwMusicCoverCheck(cover);}catch(e){hwMusicStatus(e.message,true);return;}}
  const button=$('hwMusicPublish');if(button.disabled)return;button.disabled=true;
  const filePath='admin/'+H.user.id+'/'+crypto.randomUUID()+'.mp3';let uploaded=false,published=false;
  try{
@@ -132,7 +220,7 @@ $('hwMusicPublish').onclick=async()=>{
    metrics:{likes:'0',replies:'0',reposts:'0',views:'0',bookmarks:'0'}
   });
   if(error)throw error;published=true;
-  $('hwMusicFile').value='';$('hwMusicCover').value='';$('hwMusicTitle').value='';$('hwMusicArtist').value='';$('hwMusicBody').value='';
+  $('hwMusicFile').value='';$('hwMusicCover').value='';hwMusicReleasePreview('new');$('hwMusicCoverPreview').hidden=true;$('hwMusicCoverPreview').removeAttribute('src');$('hwMusicCoverHint').textContent='歌曲封面（可选）：请选择图片。';$('hwMusicTitle').value='';$('hwMusicArtist').value='';$('hwMusicBody').value='';
   $('hwMusicPreview').pause();$('hwMusicPreview').removeAttribute('src');$('hwMusicPreview').hidden=true;
   if(hwMusicPreviewUrl){URL.revokeObjectURL(hwMusicPreviewUrl);hwMusicPreviewUrl='';}
   hwMusicStatus('✅ 发布成功，玩家端可以播放这首歌。');
@@ -367,7 +455,7 @@ window.hwDevCloudFeed={
  refresh:()=>v32Reload()
 };
 
-async function v32Reload(){if(!admin)return;const[posts,people,users,cast]=await Promise.all([u().from('hw_posts').select('*').order('story_at',{ascending:false}).limit(3000),u().from('hw_characters').select('id,name,handle,avatar_url,badge_type').limit(1000),u().from('hw_profiles').select('id,display_name,handle,avatar_url,cover_url,bio,location,joined_label,badge_type').limit(1000),u().from('hw_site_settings').select('value').eq('key','public_cast_ids').maybeSingle()]);for(const x of [posts,people,users,cast])if(x.error)throw x.error;v32.castIds=new Set(Array.isArray(cast.data?.value)?cast.data.value.map(String):[]);v32.posts=posts.data||[];v32.people=new Map((people.data||[]).map(x=>[x.id,x]));window.hwFixedRandomPoolImport?.(people.data||[]);v32.users=new Map((users.data||[]).map(x=>[x.id,x]));hwMusicRefreshAuthors();v32RenderPostList();v32RenderDetail();hwCloudRenderStoryList();window.dispatchEvent(new Event('hw-dev-cloud-refreshed'));if(!v33RenderAllPosts()&&!$('v33-feed')?.contains(document.activeElement))v33RefreshView();}
+async function v32Reload(){if(!admin)return;const[posts,people,users,cast]=await Promise.all([u().from('hw_posts').select('*').order('story_at',{ascending:false}).limit(3000),u().from('hw_characters').select('id,name,handle,avatar_url,badge_type').limit(1000),u().from('hw_profiles').select('id,display_name,handle,avatar_url,cover_url,bio,location,joined_label,badge_type').limit(1000),u().from('hw_site_settings').select('value').eq('key','public_cast_ids').maybeSingle()]);for(const x of [posts,people,users,cast])if(x.error)throw x.error;v32.castIds=new Set(Array.isArray(cast.data?.value)?cast.data.value.map(String):[]);v32.posts=posts.data||[];v32.people=new Map((people.data||[]).map(x=>[x.id,x]));window.hwFixedRandomPoolImport?.(people.data||[]);v32.users=new Map((users.data||[]).map(x=>[x.id,x]));hwMusicRefreshAuthors();hwMusicRefreshPublished();v32RenderPostList();v32RenderDetail();hwCloudRenderStoryList();window.dispatchEvent(new Event('hw-dev-cloud-refreshed'));if(!v33RenderAllPosts()&&!$('v33-feed')?.contains(document.activeElement))v33RefreshView();}
 $('hwTimelineRefresh').onclick=()=>v32Reload().catch(e=>status('读取帖子失败：'+H.errMsg(e)));
 $('hwTimelineFilter').onchange=v32RenderPostList;
 $('hwTimelineItems').onclick=e=>{const b=e.target.closest('[data-v32-open]');if(!b)return;v32.selected=b.dataset.v32Open;v32RenderPostList();v32RenderDetail();};
