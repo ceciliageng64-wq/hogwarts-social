@@ -52,7 +52,8 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
 self.addEventListener('fetch',event=>{
  const request=event.request;
  if(!hwIsPublicImage(request))return;
- event.respondWith((async()=>{
+ let cacheComplete=Promise.resolve();
+ const responsePromise=(async()=>{
   let cache;
   try{cache=await caches.open(HW_IMAGE_CACHE)}catch{return fetch(request)}
   try{
@@ -69,7 +70,7 @@ self.addEventListener('fetch',event=>{
     // CORS-enabled public images still get persistent caching.
     if(response&&response.ok&&response.type!=='opaque'){
      const saving=hwStorePicture(cache,request,response).catch(()=>{});
-     event.waitUntil(saving);
+     cacheComplete=saving;
      saving.then(()=>{if(HW_PENDING_IMAGES.get(key)===inFlight)HW_PENDING_IMAGES.delete(key)});
     }else{
      HW_PENDING_IMAGES.delete(key);
@@ -85,5 +86,8 @@ self.addEventListener('fetch',event=>{
    if(HW_PENDING_IMAGES.get(key)===inFlight)HW_PENDING_IMAGES.delete(key);
    throw error;
   }
- })());
+ })();
+ // Extend the event synchronously; some browsers reject late waitUntil calls.
+ event.waitUntil(responsePromise.then(()=>cacheComplete,()=>cacheComplete));
+ event.respondWith(responsePromise);
 });
