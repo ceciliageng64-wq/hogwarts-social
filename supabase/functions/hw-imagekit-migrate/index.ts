@@ -25,6 +25,7 @@ async function rest(path,{method="GET",body=null,token="",admin=false}={}){
  if(token)headers.Authorization="Bearer "+token;
  else if(!k.startsWith("sb_secret_"))headers.Authorization="Bearer "+k;
  if(body!==null){headers["Content-Type"]="application/json";headers.Prefer="return=minimal"}
+ if(method==="HEAD"){headers.Prefer="count=exact";headers.Range="0-0"}
  const r=await fetch(supabaseUrl+path,{method,headers,body:body===null?undefined:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
  if(!r.ok)throw Error("database_request_"+r.status);
  return method==="HEAD"?r.headers:r.json();
