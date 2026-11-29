@@ -1166,7 +1166,7 @@ function hwMusicLibraryPost(item){
   audio_title:item.title,audio_artist:item.artist,image_url:item.cover_url||'',body:item.description||''};
 }
 // Render one feed batch at a time to avoid loading hundreds of offscreen photos.
-const hwFeedPaging={shown:24,step:18,observer:null};
+const hwFeedPaging={shown:12,step:12,observer:null};
 function hwFeedPosts(){return cache.posts.filter(x=>!x.parent_id&&visibleLocalePost(x)&&isPublicCastPost(x)&&hwStoryStamp(x)<=hwWorldNow()+1000).sort(hwStorySort)}
 function hwFeedShowMore(){
  const marker=$('hw-feed-more');if(!marker||state.view!=='feed')return;
@@ -1616,7 +1616,7 @@ async function hwRefreshPublicDirectory(){
 }
 window.addEventListener('focus',()=>hwRefreshPublicDirectory());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)hwRefreshPublicDirectory()});
-setInterval(()=>{if(!document.hidden)hwRefreshPublicDirectory()},20000);
+setInterval(()=>{if(!document.hidden)hwRefreshPublicDirectory()},90000);
 async function hwAllFollowRows(table,columns,first,second){
  const rows=[],pageSize=500;
  for(let offset=0;;offset+=pageSize){
@@ -1922,6 +1922,8 @@ async function takeScreenshot(mode){
   for(const el of screen.querySelectorAll('.conversation-view'))el.style.setProperty('min-height','0','important');
   for(const el of screen.querySelectorAll('[data-noscreenshot],.hw-shot-wrap,.toast,.modal-backdrop'))el.remove();
   if(isolated){const compose=screen.querySelector('.message-compose');if(compose)compose.remove();const hint=screen.querySelector('#dm-attachment-text');if(hint)hint.remove();}
+   // Force the temporary screenshot copy to decode lazy images; live page remains lazy.
+   for(const img of screen.querySelectorAll('img[loading="lazy"]'))img.loading='eager';
   // Wait for the cloned layout and local images to settle.
   await Promise.race([Promise.all([...screen.querySelectorAll('img')].map(img=>img.decode?.().catch(()=>{})||Promise.resolve())),new Promise(r=>setTimeout(r,3500))]);
   // Reset scrolling in the staging copy so the start of each conversation is included.
@@ -2015,7 +2017,7 @@ async function hwRefreshFollowRelations(){
 }
 window.addEventListener('focus',()=>hwRefreshFollowRelations());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)hwRefreshFollowRelations()});
-setInterval(()=>{if(!document.hidden)hwRefreshFollowRelations()},30000);
+setInterval(()=>{if(!document.hidden)hwRefreshFollowRelations()},90000);
 
 /* V39: refresh only the trend widget, not the entire page/chat, on cloud changes. */
 let trendFetchInProgress=false;
@@ -2031,7 +2033,7 @@ async function refreshPublicTrends(){
 }
 window.addEventListener('focus',refreshPublicTrends);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPublicTrends()});
-setInterval(()=>{if(!document.hidden)refreshPublicTrends()},25000);
+setInterval(()=>{if(!document.hidden)refreshPublicTrends()},90000);
 
 function restoreHash(){const h=decodeURIComponent(location.hash.replace(/^#/,''));if(h==='messages'){state.view='feed';history.replaceState(null,'','#feed');return;}if(h.startsWith('post:')){state.postId=h.slice(5);state.view='post'}else if(h.startsWith('profile:')){const match=/^profile:(character|user):(.+)$/.exec(h);if(match){state.profileKind=match[1];state.profileId=match[2];state.view='profile';}}else if(['feed','explore','messages','bookmarks','unread'].includes(h))state.view=h;}
 // Standalone picture viewer. It never changes the image's original post-opening action.
@@ -2129,7 +2131,13 @@ if($('user-message-file'))$('user-message-file').onchange=e=>{const f=e.target.f
 window.addEventListener('hashchange',()=>{restoreHash();renderPage()});
 H.onAuth(async u=>{if(state.user?.id===u?.id&&state.authReady)return;try{await setAuthState(u);subscribe();if(u)closeAuth()}catch(e){console.warn(e);setNotice('登录状态加载失败：'+H.errMsg(e))}});
 window.addEventListener('focus',()=>{if(state.user)hwLoadMentions()});
-setInterval(()=>{if(state.user&&!document.hidden)hwLoadMentions()},20000);
+setInterval(()=>{if(state.user&&!document.hidden)hwLoadMentions()},90000);
+// Cache only immutable public images. Login, private media and music are excluded.
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+ window.addEventListener('load',()=>{
+  navigator.serviceWorker.register('./hw-media-sw.js').catch(error=>console.warn('图片本地缓存不可用，使用浏览器默认缓存',error));
+ },{once:true});
+}
 restoreHash();renderPage();loadPublic();
 })();
 
