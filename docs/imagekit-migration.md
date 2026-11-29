@@ -2,12 +2,18 @@
 
 ## 2026-11-30 实施更新（默认关闭）
 
+- 用户确认的公开媒体地址：**https://ik.imagekit.io/hogwartssocial**；已写入客户端适配、服务器函数和离线批量导入工具，不需要再通过聊天发送。
+- `hw-imagekit-upload` 已更新为 **v2**；公开 endpoint 固定、JWT 验证开启、`HW_IMAGEKIT_UPLOAD_ENABLED` 仍未启用，全部真实上传继续被拒绝。
+- 现在只有一个 ImageKit 账户私钥需要由用户本人安全配置：Supabase Dashboard → Edge Functions → Secrets → 增加密钥 `IMAGEKIT_PRIVATE_KEY`。**只填写到 Supabase 的 Secrets 表单，切勿发送给助手或提交 GitHub。**
+- 此步骤并不启用迁移；**不要设置** `HW_IMAGEKIT_UPLOAD_ENABLED=true`。限速审计表和完整源文件备份尚未建立。
+
+
 - 迁移分支已增加 **assets/js/imagekit-media.js**。上传功能硬编码关闭（ENABLED=false），只有完成验收后才启用。
 - user.html / assets/js/cloud-client.js 已准备图片上传适配；assets/js/cloud-admin.js / assets/js/dev-music-library.js 已准备音频入口适配；正式 main 分支没有改动。
-- 已在 Supabase 部署 Edge Function **hw-imagekit-upload v1**，verify_jwt=true，但 HW_IMAGEKIT_UPLOAD_ENABLED 没有启用，实际上传被拒绝。后端私钥不会返回浏览器。
+- 已在 Supabase 部署 Edge Function **hw-imagekit-upload v2**，verify_jwt=true，但 HW_IMAGEKIT_UPLOAD_ENABLED 没有启用，实际上传被拒绝。后端私钥不会返回浏览器。
 - tools/imagekit/upload-audit-table.sql 为限速审计表准备脚本，**未在生产数据库执行**。接口未启用，限速表不存在时依然拒绝实际上传。
 - 已完成 JavaScript 静态语法检查。尚未实际备份或迁移任何原始文件，没有更改数据库 URL 或删除文件。
-- 下一步需要 ImageKit **URL Endpoint（公开地址）**，由账号主人自行在 Supabase Edge Functions → Secrets 安全填写 IMAGEKIT_PRIVATE_KEY。私钥不能发送到聊天或 GitHub。
+- 已配置 ImageKit 公开 URL Endpoint；由账号主人自行在 Supabase Edge Functions → Secrets 安全填写 IMAGEKIT_PRIVATE_KEY。私钥不能发送到聊天或 GitHub。
 - ImageKit Forever Free、真实上传测试、备份和 URL 映射核验完成前禁止启用迁移开关。
 - Secrets 设置入口：https://supabase.com/dashboard/project/jxviljkxbcucytmxqviu/functions/secrets
 
@@ -69,7 +75,7 @@ Supabase 仍存在 **数据库流量、Auth、Realtime** 的独立免费限额�
 
 ### B. 导入 ImageKit（只复制，不修改数据库）
 
-配置 IMAGEKIT_PRIVATE_KEY、IMAGEKIT_URL_ENDPOINT（格式通常是 https://ik.imagekit.io/<账户标识>）。
+只在本机私有终端配置 IMAGEKIT_PRIVATE_KEY。公开媒体 URL 已固定为 https://ik.imagekit.io/hogwartssocial，不需要额外配置 IMAGEKIT_URL_ENDPOINT。
 
 先查状态：
 
