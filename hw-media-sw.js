@@ -9,7 +9,101 @@ const HW_MAX_IMAGE_ENTRIES=1200;
 const HW_STORAGE_HOST='jxviljkxbcucytmxqviu.supabase.co';
 const HW_IMAGEKIT_HOST='ik.imagekit.io';
 const HW_PENDING_IMAGES=new Map();
+const HW_AUDIO_CACHE='hw-public-audio-cache-v1';
+const HW_PENDING_AUDIO=new Map();
+const HW_MAX_AUDIO_ENTRIES=20;
+const HW_MAX_AUDIO_BYTES=20*1024*1024;
+const HW_MAX_AUDIO_CACHE_BYTES=200*1024*1024;
+const HW_AUDIO_EXTENSION=/\.(mp3|m4a|aac|ogg|opus|wav|flac)$/i;
 const HW_IMAGE_EXTENSION=/\.(png|jpe?g|webp|gif|avif)$/i;
+
+
+function hwIsPublicAudioUrl(value){
+ let url;try{url=new URL(value)}catch{return false}
+ if(url.protocol!=='https:'||!HW_AUDIO_EXTENSION.test(url.pathname))return false;
+ const supabase=url.hostname===HW_STORAGE_HOST&&url.pathname.startsWith('/storage/v1/object/public/hw-audio/');
+ const imagekit=url.hostname===HW_IMAGEKIT_HOST&&url.pathname.startsWith('/hogwartssocial/hogwarts/');
+ return supabase||imagekit;
+}
+async function hwTrimAudioCache(cache){
+ try{
+  const keys=await cache.keys(),entries=[];let total=0;
+  for(const request of keys){
+   const response=await cache.match(request,{ignoreVary:true});
+   const size=Math.max(0,Number(response?.headers.get('x-hw-audio-cache-size')||response?.headers.get('content-length')||0));
+   entries.push({request,size});total+=size;
+  }
+  while(entries.length>HW_MAX_AUDIO_ENTRIES||total>HW_MAX_AUDIO_CACHE_BYTES){
+   const oldest=entries.shift();if(!oldest)break;
+   await cache.delete(oldest.request);total-=oldest.size;
+  }
+ }catch{/* Cache eviction is best-effort; playback must remain available. */}
+}
+async function hwPrefetchPublicAudio(url){
+ if(!hwIsPublicAudioUrl(url))return {ok:false,reason:'unsupported'};
+ let cache;try{cache=await caches.open(HW_AUDIO_CACHE)}catch{return {ok:false,reason:'storage-unavailable'}}
+ const existing=await cache.match(url,{ignoreVary:true}).catch(()=>null);
+ if(existing){
+  try{await cache.delete(url);await cache.put(url,existing.clone())}catch{}
+  return {ok:true,cached:true,bytes:Number(existing.headers.get('x-hw-audio-cache-size')||0)};
+ }
+ let pending=HW_PENDING_AUDIO.get(url);
+ if(!pending){
+  pending=(async()=>{
+   let response;
+   try{response=await fetch(new Request(url,{method:'GET',mode:'cors',credentials:'omit',cache:'no-store'}))}
+   catch(error){return {ok:false,reason:'network',message:String(error)}}
+   if(!response?.ok||response.status!==200||response.type==='opaque')return {ok:false,reason:'not-readable'};
+   const contentType=response.headers.get('content-type')||'';
+   if(contentType&&!/^audio\/|^application\/octet-stream(?:;|$)/i.test(contentType))return {ok:false,reason:'not-audio'};
+   let blob;try{blob=await response.blob()}catch{return {ok:false,reason:'read-failed'}}
+   if(!blob.size||blob.size>HW_MAX_AUDIO_BYTES)return {ok:false,reason:'too-large'};
+   const headers=new Headers(response.headers);
+   headers.delete('content-encoding');headers.delete('content-range');
+   headers.set('content-length',String(blob.size));headers.set('accept-ranges','bytes');
+   headers.set('x-hw-audio-cache-size',String(blob.size));
+   const saved=new Response(blob,{status:200,statusText:'OK',headers});
+   try{await cache.put(url,saved.clone())}
+   catch{
+    try{
+     const keys=await cache.keys();
+     for(const old of keys.slice(0,Math.max(1,Math.ceil(keys.length/4))))await cache.delete(old);
+     await cache.put(url,saved.clone());
+    }catch{return {ok:false,reason:'quota'}}
+   }
+   await hwTrimAudioCache(cache);
+   return {ok:true,cached:true,bytes:blob.size};
+  })().finally(()=>{if(HW_PENDING_AUDIO.get(url)===pending)HW_PENDING_AUDIO.delete(url)});
+  HW_PENDING_AUDIO.set(url,pending);
+ }
+ return pending;
+}
+async function hwAudioRangeResponse(cached,request){
+ const range=request.headers.get('range');if(!range)return cached;
+ const match=/^bytes=(\d*)-(\d*)$/i.exec(range.trim());if(!match)return cached;
+ const blob=await cached.blob(),size=blob.size;let start,end;
+ if(match[1]===''){
+  const suffix=Number(match[2]);if(!suffix)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+size}});
+  start=Math.max(0,size-suffix);end=size-1;
+ }else{
+  start=Number(match[1]);end=match[2]===''?size-1:Math.min(size-1,Number(match[2]));
+ }
+ if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||start>=size||end<start)
+  return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+size}});
+ const headers=new Headers(cached.headers);
+ headers.delete('content-encoding');headers.set('accept-ranges','bytes');
+ headers.set('content-range','bytes '+start+'-'+end+'/'+size);
+ headers.set('content-length',String(end-start+1));
+ return new Response(blob.slice(start,end+1),{status:206,statusText:'Partial Content',headers});
+}
+self.addEventListener('message',event=>{
+ const message=event.data;if(message?.type!=='HW_CACHE_PUBLIC_AUDIO')return;
+ const port=event.ports?.[0];
+ const task=hwPrefetchPublicAudio(String(message.url||'')).then(result=>{
+  try{port?.postMessage(result)}catch{}
+ },error=>{try{port?.postMessage({ok:false,reason:'unexpected',message:String(error)})}catch{}});
+ event.waitUntil(task);
+});
 
 function hwIsPublicImage(request){
  if(request.method!=='GET'||request.destination!=='image')return false;
@@ -51,6 +145,19 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
 })()));
 self.addEventListener('fetch',event=>{
  const request=event.request;
+ if(hwIsPublicAudioUrl(request.url)){
+  event.respondWith((async()=>{
+   let cache;try{cache=await caches.open(HW_AUDIO_CACHE)}catch{return fetch(request)}
+   let cached=await cache.match(request.url,{ignoreVary:true}).catch(()=>null);
+   if(!cached){
+    const pending=HW_PENDING_AUDIO.get(request.url);
+    if(pending){await pending;cached=await cache.match(request.url,{ignoreVary:true}).catch(()=>null)}
+   }
+   if(cached)return hwAudioRangeResponse(cached,request);
+   return fetch(request);
+  })());
+  return;
+ }
  if(!hwIsPublicImage(request))return;
  let cacheComplete=Promise.resolve();
  const responsePromise=(async()=>{
