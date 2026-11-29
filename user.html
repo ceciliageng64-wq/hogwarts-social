@@ -500,6 +500,7 @@ window.HWCloud={PROJECT_URL,PUBLISHABLE_KEY,client,ready,onAuth,get user(){retur
 })();
 
 </script>
+<script src="./assets/js/public-snapshot-cache.js"></script>
 <script>
 /* V27 联网用户界面：游客可读，互动时 Supabase Auth 登录。
  * 数据库的 RLS 才是真正的权限边界，不依赖隐藏按钮。
@@ -1627,39 +1628,125 @@ async function hwAllFollowRows(table,columns,first,second){
  }
 }
 
-// Avoid duplicate cloud downloads when startup and auth initialization overlap.
-let hwPublicLoading=null,hwLastPublicDigest=null;
-async function loadPublic(silent=false){
- if(hwPublicLoading)return hwPublicLoading;
- hwPublicLoading=hwFetchPublic(silent);
- try{return await hwPublicLoading}finally{hwPublicLoading=null}
+// Persistent, scoped public snapshots. Each visit checks a tiny revision table.
+const hwPublicGroups=['posts','characters','profiles','social','settings','music'];
+const hwPublicFields=['posts','characters','profiles','likes','follows','userFollows','trends','castIds','characterLikes','musicLibrary'];
+let hwPublicLoading=null,hwPublicLoadedScope='',hwPublicVersions={},hwPublicKnownGroups=new Set();
+const hwPublicScope=()=>String(state.user?.id||'guest');
+function hwPublicPack(){const result={};for(const k of hwPublicFields)result[k]=cache[k]??null;return result}
+async function hwPublicPersist(){
+ if(hwPublicLoadedScope!==hwPublicScope()||hwPublicKnownGroups.size!==hwPublicGroups.length)return;
+ try{await window.HWPublicSnapshot?.write(hwPublicLoadedScope,{...hwPublicVersions},hwPublicPack())}catch(e){console.warn('本地动态保存失败',e)}
 }
-async function hwFetchPublic(silent=false){if(!C){setNotice('Supabase 客户端未加载。请检查网络连接；站点需要加载 Supabase JavaScript SDK。');return;}
- try{const [chars,posts,profiles,likes,follows,userFollows,trends,castDirectory,characterLikes]=await Promise.all([
- C.from('hw_characters').select('*').order('name').limit(1000),C.from('hw_posts').select('*').order('created_at',{ascending:false}).limit(3000),hwAllPlayerProfiles(),C.from('hw_likes').select('post_id,user_id').limit(10000),hwAllFollowRows('hw_follows','character_id,user_id','user_id','character_id'),hwAllFollowRows('hw_user_follows','follower_user_id,followed_user_id','follower_user_id','followed_user_id'),C.from('hw_site_settings').select('value').eq('key','public_trends').maybeSingle(),C.from('hw_site_settings').select('value').eq('key','public_cast_ids').maybeSingle(),C.from('hw_site_settings').select('value').eq('key','public_character_profile_likes').maybeSingle()]);
- for(const r of [chars,posts,profiles,likes,follows,userFollows,trends,castDirectory,characterLikes])if(r.error)throw r.error;
- Object.assign(cache,{characters:chars.data||[],posts:posts.data||[],profiles:profiles.data||[],likes:likes.data||[],follows:follows.data||[],userFollows:userFollows.data||[],trends:Array.isArray(trends.data?.value)?trends.data.value:null,castIds:Array.isArray(castDirectory.data?.value)?castDirectory.data.value:null,characterLikes:characterLikes.data?.value&&typeof characterLikes.data.value==='object'&&!Array.isArray(characterLikes.data.value)?characterLikes.data.value:{}});setNotice('');
- // Independent developer library is optional data: a temporary library query
- // error must not break ordinary posts, comments, messages or profiles.
- try{
-  const musicResult=await C.from('hw_music_library')
-   .select('id,title,artist,description,category,audio_url,cover_url,created_at')
-   .order('created_at',{ascending:false}).limit(250);
-  if(musicResult.error)throw musicResult.error;
-  cache.musicLibrary=musicResult.data||[];
- }catch(error){console.warn('独立音乐库暂不可用',error);}
- if(state.user){state.myProfile=cache.profiles.find(x=>x.id===state.user.id)||state.myProfile;}
- // A cloud change is not necessarily a visible change: keep the existing DOM
- // and decoded images if the newly fetched public snapshot is identical.
- const digest=JSON.stringify([cache.characters,cache.posts,cache.profiles,cache.likes,cache.follows,
-  cache.userFollows,cache.trends,cache.castIds,cache.characterLikes,cache.musicLibrary]);
- const changed=digest!==hwLastPublicDigest;
- hwLastPublicDigest=digest;
- if(changed||!silent){
-  renderPublicTrends();
-  if(!(state.editingProfile&&state.view==='profile'&&state.profileKind==='user'))renderPage();
+function hwPublicAdopt(rows){
+ const changed=Object.keys(rows).some(k=>JSON.stringify(cache[k]??null)!==JSON.stringify(rows[k]??null));
+ Object.assign(cache,rows);
+ if(state.user)state.myProfile=cache.profiles.find(p=>p.id===state.user.id)||state.myProfile;
+ return changed;
+}
+async function hwReadPublicVersions(){
+ const r=await C.from('hw_public_cache_versions').select('group_name,version');
+ if(r.error)throw r.error;
+ const versions={};
+ for(const x of r.data||[])if(hwPublicGroups.includes(x.group_name))versions[x.group_name]=String(x.version);
+ if(hwPublicGroups.some(g=>!versions[g]))throw Error('公开数据版本表不可用');
+ return versions;
+}
+async function hwFetchPublicGroup(group){
+ let r;
+ if(group==='posts'){r=await C.from('hw_posts').select('*').order('created_at',{ascending:false}).limit(3000);if(r.error)throw r.error;return {posts:r.data||[]}}
+ if(group==='characters'){r=await C.from('hw_characters').select('*').order('name').limit(1000);if(r.error)throw r.error;return {characters:r.data||[]}}
+ if(group==='profiles'){r=await hwAllPlayerProfiles();if(r.error)throw r.error;return {profiles:r.data||[]}}
+ if(group==='social'){
+  const [likes,follows,userFollows]=await Promise.all([
+   C.from('hw_likes').select('post_id,user_id').limit(10000),
+   hwAllFollowRows('hw_follows','character_id,user_id','user_id','character_id'),
+   hwAllFollowRows('hw_user_follows','follower_user_id,followed_user_id','follower_user_id','followed_user_id')
+  ]);
+  for(const x of [likes,follows,userFollows])if(x.error)throw x.error;
+  return {likes:likes.data||[],follows:follows.data||[],userFollows:userFollows.data||[]};
  }
- }catch(e){const msg=H.errMsg(e);console.warn(e);setNotice('尚未连接到云端数据：'+msg+'。请检查网络连接或联系网站维护人员。');renderPage()}
+ if(group==='settings'){
+  const [trends,cast,likes]=await Promise.all([
+   C.from('hw_site_settings').select('value').eq('key','public_trends').maybeSingle(),
+   C.from('hw_site_settings').select('value').eq('key','public_cast_ids').maybeSingle(),
+   C.from('hw_site_settings').select('value').eq('key','public_character_profile_likes').maybeSingle()
+  ]);
+  for(const x of [trends,cast,likes])if(x.error)throw x.error;
+  return {trends:Array.isArray(trends.data?.value)?trends.data.value:null,
+   castIds:Array.isArray(cast.data?.value)?cast.data.value:null,
+   characterLikes:likes.data?.value&&typeof likes.data.value==='object'&&!Array.isArray(likes.data.value)?likes.data.value:{}};
+ }
+ if(group==='music'){
+  r=await C.from('hw_music_library').select('id,title,artist,description,category,audio_url,cover_url,created_at').order('created_at',{ascending:false}).limit(250);
+  if(r.error)throw r.error;return {musicLibrary:r.data||[]};
+ }
+ throw Error('未知公开数据分类');
+}
+async function hwRestorePublicCache(scope){
+ if(hwPublicLoadedScope===scope)return;
+ hwPublicLoadedScope=scope;hwPublicVersions={};hwPublicKnownGroups=new Set();
+ let item=null;
+ try{item=await window.HWPublicSnapshot?.read(scope)}catch(e){console.warn('本地缓存不可读',e)}
+ if(scope!==hwPublicScope()||scope!==hwPublicLoadedScope)return;
+ const data=item?.payload,versions=item?.versions;
+ if(!data||!versions||hwPublicFields.some(k=>!(k in data))||hwPublicGroups.some(g=>!versions[g]))return;
+ if(!Array.isArray(data.posts)||!Array.isArray(data.characters)||!Array.isArray(data.profiles)||!Array.isArray(data.musicLibrary))return;
+ hwPublicAdopt(data);hwPublicVersions={...versions};hwPublicKnownGroups=new Set(hwPublicGroups);
+ setNotice('');renderPublicTrends();
+ if(!(state.editingProfile&&state.view==='profile'&&state.profileKind==='user'))renderPage();
+}
+async function loadPublic(silent=false){
+ const scope=hwPublicScope();
+ if(hwPublicLoading){
+  await hwPublicLoading;
+  if(hwPublicLoadedScope===scope)return;
+ }
+ const task=hwFetchPublic(silent,scope);hwPublicLoading=task;
+ try{return await task}finally{if(hwPublicLoading===task)hwPublicLoading=null}
+}
+async function hwFetchPublic(silent,scope){
+ if(!C){setNotice('Supabase 客户端未加载，请检查网络。');return}
+ try{
+  await hwRestorePublicCache(scope);
+  if(scope!==hwPublicScope())return;
+  let remote=null;
+  try{remote=await hwReadPublicVersions()}catch(error){
+   if(hwPublicKnownGroups.size===hwPublicGroups.length){console.warn('云端检查失败，继续显示本地帖子',error);return}
+   console.warn('版本检查失败，临时使用完整读取',error);
+  }
+  const stale=hwPublicGroups.filter(g=>!hwPublicKnownGroups.has(g)||!remote||String(remote[g])!==String(hwPublicVersions[g]));
+  if(!stale.length){setNotice('');return}
+  const updates=await Promise.all(stale.map(async group=>{
+   try{return {group,rows:await hwFetchPublicGroup(group)}}catch(error){return {group,error}}
+  }));
+  if(scope!==hwPublicScope())return;
+  let changed=false,gotAny=false,failed=false;
+  for(const x of updates){
+   if(x.error){console.warn('同步失败：'+x.group,x.error);if(x.group!=='music')failed=true;continue}
+   changed=hwPublicAdopt(x.rows)||changed;gotAny=true;
+   hwPublicKnownGroups.add(x.group);
+   hwPublicVersions[x.group]=remote?.[x.group]||'needs-refresh';
+  }
+  if(gotAny){
+   if(remote){
+    try{
+     const latest=await hwReadPublicVersions();
+     for(const group of stale)if(hwPublicKnownGroups.has(group)&&latest[group]!==remote[group])hwPublicVersions[group]='needs-refresh';
+    }catch{for(const group of stale)hwPublicVersions[group]='needs-refresh'}
+   }
+   setNotice('');
+   if(changed||!silent){
+    renderPublicTrends();
+    if(!(state.editingProfile&&state.view==='profile'&&state.profileKind==='user'))renderPage();
+   }
+   if(remote)void hwPublicPersist();
+  }
+  if(failed&&!gotAny)setNotice('网络暂时不稳定，已保存的内容仍可浏览。');
+ }catch(error){
+  console.warn('公开动态同步失败',error);
+  if(hwPublicKnownGroups.size!==hwPublicGroups.length)setNotice('暂时无法连接云端；请检查网络。');
+ }
 }
 async function loadPrivate(){
  if(!state.user||!C)return;
