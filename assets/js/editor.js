@@ -4046,6 +4046,9 @@ document.head.insertAdjacentHTML('beforeend','<style>'
  +'.hw-dev-music-error{font-size:12px;color:#bd3040;margin-top:7px;overflow-wrap:anywhere}'
  +'.hw-dev-music-edit-entry{border:1px solid var(--stroke,#ddd);border-radius:10px;background:var(--surface);color:var(--ink);padding:7px 10px;cursor:pointer;text-align:left;width:100%}'
  +'.hw-dev-music-edit-entry:hover{border-color:#1d9bf0}'
+ +'.hw-dev-music-delete{color:#bd3040!important;border-radius:8px;border:1px solid rgba(189,48,64,.3)!important;background:transparent!important;padding:6px 10px;cursor:pointer;font-weight:700}'
+ +'.hw-dev-music-delete:hover{background:rgba(189,48,64,.08)!important}'
+ +'.hw-dev-music-delete:disabled{opacity:.5;cursor:wait}'
  +'</style>');
 function hwDevCloudCard(post,detail=false,embedded=false){
  const user=post.author_kind==='user',name=esc(post.authorName),handle=esc(post.authorHandle||''),pid=esc(post.user_id||''),id=esc(post.id);
@@ -4060,7 +4063,8 @@ function hwDevCloudCard(post,detail=false,embedded=false){
    +'<audio controls preload="none" src="'+esc(post.audio_url)+'" style="display:block;width:100%;margin-top:11px" aria-label="播放歌曲"></audio></section>':'';
  const picture=!music&&post.image_url?'<img src="'+esc(post.image_url)+'" alt="帖子配图" loading="lazy" style="max-width:100%;max-height:390px;object-fit:contain;border-radius:15px;margin:10px 0">':'';
  const musicButtons=music&&post.author_kind==='character'
-  ?'<button type="button" data-hw-dev-music="edit" data-id="'+id+'">✎ 编辑音乐</button>':'';
+  ?'<button type="button" data-hw-dev-music="edit" data-id="'+id+'">✎ 编辑音乐</button>'
+   +'<button type="button" class="hw-dev-music-delete" data-hw-dev-music="delete" data-id="'+id+'" title="从开发端和玩家端永久删除音乐帖子">🗑 删除音乐</button>':'';
  const actions='<div style="display:flex;gap:8px;flex-wrap:wrap;padding:10px 0">'
   +(embedded?'<button type="button" data-hw-dev-music="open" data-id="'+id+'">💬 查看评论 ('+post.replyCount+')</button>':'<button type="button" data-hw-dev-feed="cloud-open" data-id="'+id+'">💬 查看评论 ('+post.replyCount+')</button><button type="button" data-hw-dev-feed="cloud-manage" data-id="'+id+'">✎ 编辑互动数字 / 写人物评论</button>')
   +musicButtons+'</div>';
@@ -4235,6 +4239,33 @@ $('feedContent').addEventListener('click',e=>{
   if(hwDevMusicEditingId&&hwDevMusicEditingId!==id)hwDevMusicDiscard(hwDevMusicEditingId);
   hwDevMusicEditingId=id;render();
   $('feedContent').querySelector('[data-hw-dev-music-editor="'+CSS.escape(id)+'"] input[data-hw-dev-music-field="title"]')?.focus({preventScroll:true});
+  return;
+ }
+ if(action==='delete'){
+  const post=hwDevCloudData().find(p=>p.id===id&&p.author_kind==='character'&&!p.parent_id&&p.audio_url);
+  if(!post){toast('这条歌曲帖已经不存在，请刷新后再试');return;}
+  const count=window.hwDevCloudFeed?.replies(id)?.length||0;
+  const name=String(post.audio_title||'未命名歌曲');
+  const warning='确定永久删除音乐帖《'+name+'》吗？\n\n这会同时删除客户端和云端的原帖、'+count+' 条关联评论、点赞和收藏，并尝试清理专属 MP3 与封面文件。\n\n删除后不可撤销。';
+  if(!window.confirm(warning))return;
+  if(button.disabled)return;
+  button.disabled=true;button.textContent='正在删除…';
+  window.hwDevCloudFeed.deleteMusic(id).then(result=>{
+   hwDevMusicDiscard(id);
+   if(hwDevFeedFocus==='cloud:'+id){
+    hwDevFeedPage=hwDevCloudReturn==='player-profile'?'player-profile':'home';
+    hwDevFeedFocus='';
+   }
+   if(hwDevFeedExpanded==='cloud:'+id)hwDevFeedExpanded='';
+   render();
+   const warnings=result?.warnings||[];
+   if(warnings.length)toast('音乐帖子已从云端删除，但'+warnings.join('、')+'；可刷新页面确认');
+   else toast('✅ 音乐帖子已从云端永久删除，客户端也会同步移除');
+  }).catch(error=>{
+   console.warn('删除音乐帖子失败',error);
+   toast('删除失败：'+(error?.message||error));
+   if(button.isConnected){button.disabled=false;button.textContent='🗑 删除音乐';}
+  });
   return;
  }
  if(action==='cancel'){hwDevMusicDiscard(id);render();return;}
