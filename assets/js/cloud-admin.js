@@ -387,6 +387,41 @@ async function hwDevEnsureReplyPerson(id){
  v32.people.set(id,person);
  return person;
 }
+async function hwMusicCleanupDeletedAssets(row){
+ const warnings=[];
+ function ownedPath(url,bucket){
+  if(!url||typeof url!=='string')return '';
+  const base=u().storage.from(bucket).getPublicUrl('unique_music_asset_token').data.publicUrl.replace(/unique_music_asset_token$/,'');
+  if(!url.startsWith(base))return '';
+  let path=url.slice(base.length);
+  if(path.includes('?')||path.includes('#'))return '';
+  try{path=decodeURIComponent(path);}catch(error){return '';}
+  const ext=bucket==='hw-audio'?'mp3':'(?:jpg|jpeg|png|webp|gif)';
+  return new RegExp('^admin/[0-9a-f-]{36}/[0-9a-f-]{36}\\.'+ext+'$','i').test(path)?path:'';
+ }
+ async function clean(url,bucket,references){
+  const path=ownedPath(url,bucket);if(!path)return;
+  try{
+   for(const [table,column] of references){
+    const check=await u().from(table).select('id').eq(column,url).limit(1);
+    if(check.error)throw check.error;
+    if(check.data?.length)return;
+   }
+   const result=await u().storage.from(bucket).remove([path]);
+   if(result.error)throw result.error;
+  }catch(error){
+   warnings.push(bucket==='hw-audio'?'MP3 文件清理失败':'封面文件清理失败');
+   console.warn('音乐帖已删除，但存储文件清理失败',error);
+  }
+ }
+ await clean(row.audio_url,'hw-audio',[['hw_posts','audio_url']]);
+ await clean(row.image_url,'hw-public',[
+  ['hw_posts','image_url'],['hw_profiles','avatar_url'],['hw_profiles','cover_url'],
+  ['hw_characters','avatar_url'],['hw_characters','cover_url']
+ ]);
+ return warnings;
+}
+
 window.hwDevCloudFeed={
  list:()=>v32.posts.filter(p=>!p.parent_id).map(p=>{
   const person=p.author_kind==='character'?v32.people.get(p.character_id):v32.users.get(p.user_id);
@@ -495,6 +530,28 @@ window.hwDevCloudFeed={
    }
    throw e;
   }
+ },
+ deleteMusic:async id=>{
+  if(!admin||!H.user||!await H.isAdmin())throw Error('请先登录开发者管理员账号');
+  const post=v32.posts.find(p=>p.id===id&&p.author_kind==='character'&&!p.parent_id&&p.audio_url);
+  if(!post)throw Error('这条音乐帖已删除或不存在');
+  const {data,error}=await u().from('hw_posts').delete()
+   .eq('id',id).eq('author_kind','character').is('parent_id',null)
+   .not('audio_url','is',null).select('id,audio_url,image_url');
+  if(error)throw error;
+  if(!data||data.length!==1||data[0].id!==id)throw Error('云端未删除成功，请刷新后检查管理员权限');
+  const removed=new Set([id]);let more=true;
+  while(more){
+   more=false;
+   for(const row of v32.posts)if(row.parent_id&&removed.has(row.parent_id)&&!removed.has(row.id)){
+    removed.add(row.id);more=true;
+   }
+  }
+  v32.posts=v32.posts.filter(p=>!removed.has(p.id));
+  if(v32.selected===id)v32.selected='';
+  const warnings=await hwMusicCleanupDeletedAssets(data[0]);
+  await v32Reload().catch(error=>{console.warn('音乐已删除，但列表刷新失败',error);warnings.push('列表刷新失败，请手动刷新');});
+  return {deleted:true,warnings};
  },
  select:id=>{v32.selected=id;v32RenderPostList();v32RenderDetail();},
  refresh:()=>v32Reload()
