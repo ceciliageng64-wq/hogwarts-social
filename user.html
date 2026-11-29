@@ -436,7 +436,7 @@ function extForMime(mime){return ({'image/jpeg':'jpg','image/png':'png','image/w
 async function hwOptimizePublicImage(file,usage='post'){
  if(!file||file.type==='image/gif'||!/^image\/(jpeg|png|webp)$/i.test(file.type||''))return file;
  const maxEdge=usage==='avatar'?480:usage==='cover'?1600:1440;
- const maxBytes=usage==='avatar'?180*1024:usage==='cover'?440*1024:360*1024;
+ const maxBytes=usage==='avatar'?220*1024:usage==='cover'?600*1024:500*1024;
  if(file.type==='image/webp'&&file.size<=maxBytes)return file;
  let source=null;
  try{
@@ -450,7 +450,7 @@ async function hwOptimizePublicImage(file,usage='post'){
   if(!context)return file;
   context.drawImage(source,0,0,canvas.width,canvas.height);
   let best=null;
-  for(const quality of [0.80,0.68,0.56]){
+  for(const quality of [0.86,0.78,0.70]){
    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',quality));
    if(!blob||blob.type!=='image/webp')break;
    if(!best||blob.size<best.size)best=blob;
