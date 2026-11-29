@@ -1471,6 +1471,7 @@ function hwChristmasSync(){
  const musicButton=document.getElementById('hw-music-float');
  if(musicButton)musicButton.title=on?'拖动圣诞帽移动 · 点击展开播放器':'拖动CD封面移动 · 点击展开播放器';
  document.body.classList.toggle('hw-christmas',on);
+ document.body.classList.toggle('hw-christmas-dark-feed',on&&state.theme==='dark'&&state.view==='feed');
  hwBrandThemeSync();
  const btn=document.getElementById('hw-christmas-toggle');
  if(btn){btn.setAttribute('aria-pressed',String(on));btn.textContent=on?'🎄 装饰 ✓':'🎄 装饰';}
@@ -1489,7 +1490,7 @@ function hwChristmasToggle(){
  }
 }
 document.getElementById('hw-christmas-toggle').addEventListener('click',hwChristmasToggle);
-function renderPage(){document.body.classList.toggle('dark',state.theme==='dark');const titleEl=$('page-title'),backEl=$('back-button'),secretEl=$('brand-secret'),navCurrent=$('nav-current'),identity=$('identity-card'),content=$('content');if(titleEl){if(state.view==='profile'){const p=state.profileKind==='character'?cache.characters.find(x=>x.id===state.profileId):cache.profiles.find(x=>x.id===state.profileId);const name=p?.name||p?.display_name||'个人资料';const count=cache.posts.filter(x=>profileAuthorMatches(x,state.profileKind,state.profileId)&&!x.parent_id&&visibleLocalePost(x)).length;titleEl.innerHTML=`<span class="profile-topbar-title"><strong>${E(name)}</strong><small>${count} 条帖子</small></span>`;}else titleEl.textContent=({feed:'首页',post:'帖子',explore:'探索',me:'我的主页',messages:'私信',bookmarks:'书签',unread:'未浏览动态'})[state.view]||'首页';}if(backEl)backEl.hidden=!['post','profile'].includes(state.view);
+function renderPage(){document.body.classList.toggle('dark',state.theme==='dark');document.body.classList.toggle('hw-christmas-dark-feed',hwChristmas.on&&state.theme==='dark'&&state.view==='feed');const titleEl=$('page-title'),backEl=$('back-button'),secretEl=$('brand-secret'),navCurrent=$('nav-current'),identity=$('identity-card'),content=$('content');if(titleEl){if(state.view==='profile'){const p=state.profileKind==='character'?cache.characters.find(x=>x.id===state.profileId):cache.profiles.find(x=>x.id===state.profileId);const name=p?.name||p?.display_name||'个人资料';const count=cache.posts.filter(x=>profileAuthorMatches(x,state.profileKind,state.profileId)&&!x.parent_id&&visibleLocalePost(x)).length;titleEl.innerHTML=`<span class="profile-topbar-title"><strong>${E(name)}</strong><small>${count} 条帖子</small></span>`;}else titleEl.textContent=({feed:'首页',post:'帖子',explore:'探索',me:'我的主页',messages:'私信',bookmarks:'书签',unread:'未浏览动态'})[state.view]||'首页';}if(backEl)backEl.hidden=!['post','profile'].includes(state.view);
  document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===state.view));
  if(secretEl)secretEl.hidden=!state.bannerVisible;const brandLine=document.querySelector('.brand-line');if(brandLine)brandLine.hidden=state.view==='profile';
  const me=state.myProfile;if(navCurrent)navCurrent.innerHTML=`${avatar(me?.avatar_url,me?.display_name||'游客')}<span class="nav-user-name">${E(me?.display_name||'游客模式')}<br><small>${E(me?'@'+me.handle:'登录后可互动')}</small></span>`;

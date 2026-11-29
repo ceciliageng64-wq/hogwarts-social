@@ -44,3 +44,71 @@ body.hw-christmas .hw-music-shell:before{
 }
 body.hw-christmas .hw-music-shell:after{background:rgba(15,8,9,.10);backdrop-filter:none}
 body.hw-christmas .hw-music-panel-heading,body.hw-christmas .hw-music-labels>span,body.hw-christmas .hw-music-labels strong{color:#fff5e6}
+
+
+/* Dark Christmas theme: snowy midnight palette and the approved full-width winter scene. */
+body.dark.hw-christmas{
+ --bg:#080f25;--ink:#f6f0df;--sub:#b7c5df;--line:rgba(205,220,255,.22);
+ --hover:rgba(170,195,244,.12);--surface:rgba(15,27,56,.92);--btn:#f2dca8;--shadow:#020615b8;
+ color-scheme:dark;background-color:#080f25!important;
+ background-image:
+  radial-gradient(circle at 8% 13%,rgba(255,255,255,.72) 0 1px,transparent 2px),
+  radial-gradient(circle at 29% 37%,rgba(221,234,255,.48) 0 1px,transparent 2px),
+  radial-gradient(circle at 72% 18%,rgba(255,255,255,.56) 0 1px,transparent 2px),
+  radial-gradient(circle at 91% 56%,rgba(221,234,255,.42) 0 1px,transparent 2px),
+  linear-gradient(180deg,#070d21 0%,#0b1631 58%,#101d39 100%)!important;
+ background-size:260px 220px,310px 270px,360px 260px,290px 240px,100% 100%;
+ background-attachment:fixed!important;
+}
+body.dark.hw-christmas .site{background:transparent;color:var(--ink)}
+body.dark.hw-christmas .leftnav,
+body.dark.hw-christmas .center,
+body.dark.hw-christmas .rightbar{background:rgba(7,15,36,.82);backdrop-filter:blur(10px)}
+body.dark.hw-christmas .leftnav,
+body.dark.hw-christmas .center,
+body.dark.hw-christmas .rightbar{border-color:var(--line)}
+body.dark.hw-christmas .x-symbol,
+body.dark.hw-christmas .topbar h1,
+body.dark.hw-christmas .sidecard h2{color:#f6e6bd}
+body.dark.hw-christmas .topbar{background:rgba(7,14,34,.92);border-color:var(--line)}
+body.dark.hw-christmas .nav-item.active,
+body.dark.hw-christmas .nav-item:hover{background:rgba(230,203,147,.16);color:#f5dfad}
+body.dark.hw-christmas .sidecard,
+body.dark.hw-christmas .search-decor{background:rgba(15,28,58,.91);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.2)}
+body.dark.hw-christmas .post,
+body.dark.hw-christmas .composer,
+body.dark.hw-christmas .brand-line{background:rgba(9,19,43,.91);border-color:var(--line)}
+body.dark.hw-christmas .nav-post,
+body.dark.hw-christmas button.primary{background:linear-gradient(135deg,#f5e8c8,#d9bd83);color:#101a33}
+body.dark.hw-christmas .small-outline,
+body.dark.hw-christmas .hw-shot-launch,
+body.dark.hw-christmas .icon-btn{border-color:rgba(229,211,174,.42);color:#f4e7c7}
+body.dark.hw-christmas input,
+body.dark.hw-christmas textarea,
+body.dark.hw-christmas select{background:rgba(7,15,35,.72);color:#f6f0df;border-color:var(--line)}
+body.dark.hw-christmas input::placeholder,
+body.dark.hw-christmas textarea::placeholder{color:#9cabc9}
+body.dark.hw-christmas .hw-christmas-toggle[aria-pressed=true]{background:linear-gradient(135deg,#f5e8c8,#d9bd83)!important;color:#101a33!important;border-color:#f4e4bd!important}
+body.dark.hw-christmas .hw-christmas-dark-feed .brand-line{display:none!important}
+body.dark.hw-christmas .hw-christmas-hero{
+ min-height:0;aspect-ratio:1672/709;height:auto;
+ border:1px solid rgba(237,216,170,.42);border-radius:12px;
+ margin:11px 14px 8px;background:#09132b url('../images/christmas-night-hero.webp') center center/100% 100% no-repeat;
+ box-shadow:0 8px 26px rgba(0,0,0,.26);
+}
+body.dark.hw-christmas .hw-christmas-hero:before,
+body.dark.hw-christmas .hw-christmas-hero-copy{display:none!important}
+body.dark.hw-christmas .hw-music-shell{border-color:rgba(226,211,176,.55);box-shadow:0 12px 36px rgba(0,0,0,.42)}
+body.dark.hw-christmas .hw-music-shell:before{
+ background-image:linear-gradient(90deg,rgba(4,10,28,.82),rgba(8,20,48,.68)),url('../images/christmas-night-hero.webp');
+ background-size:cover;background-position:center 42%;filter:none;
+}
+body.dark.hw-christmas .hw-music-shell:after{background:rgba(3,8,22,.12);backdrop-filter:none}
+body.dark.hw-christmas .hw-music-panel-heading,
+body.dark.hw-christmas .hw-music-labels>span,
+body.dark.hw-christmas .hw-music-labels strong{color:#f6ebd1}
+body.dark.hw-christmas .hw-music-actions button{color:#f6ebd1}
+@media(max-width:680px){
+ body.dark.hw-christmas .hw-christmas-hero{margin:8px 9px 5px;min-height:0;aspect-ratio:1672/709}
+}
+@media(prefers-reduced-motion:reduce){body.dark.hw-christmas .hw-christmas-hero{scroll-behavior:auto}}
