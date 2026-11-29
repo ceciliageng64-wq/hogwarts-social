@@ -138,6 +138,13 @@ $('hwLibraryItems').onclick=async e=>{
   button.disabled=false;
  }
 };
+$('hwIndependentMusicOpen')?.addEventListener('click',()=>{
+ const panel=$('hw-cloud-panel');
+ if(panel){panel.hidden=false;panel.dataset.collapsed='false';}
+ if($('hwCloudCollapse'))$('hwCloudCollapse').textContent='收起';
+ el.open=true;
+ el.scrollIntoView({behavior:'smooth',block:'nearest'});
+});
 H.onAuth(()=>{if(H.user)reload();else $('hwLibraryItems').textContent='登录开发者账号后查看音乐库';});
 if(H.user)reload();
 })();
