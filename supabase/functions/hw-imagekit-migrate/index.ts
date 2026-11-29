@@ -28,7 +28,9 @@ async function rest(path,{method="GET",body=null,token="",admin=false}={}){
  if(method==="HEAD"){headers.Prefer="count=exact";headers.Range="0-0"}
  const r=await fetch(supabaseUrl+path,{method,headers,body:body===null?undefined:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
  if(!r.ok)throw Error("database_request_"+r.status);
- return method==="HEAD"?r.headers:r.json();
+ if(method==="HEAD")return r.headers;
+ if(method==="POST"||method==="PATCH"||method==="DELETE")return null;
+ return r.json();
 }
 async function getAdminUser(jwt){
  const u=await rest("/auth/v1/user",{token:jwt});
