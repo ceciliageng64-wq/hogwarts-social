@@ -361,6 +361,7 @@ if(!window.supabase||typeof window.supabase.createClient!=='function'){
  document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"><\\/script>');
 }
 </script>
+<script src="./assets/js/imagekit-media.js"></script>
 <!-- Screenshot engine loads on demand so a CDN delay cannot block the player UI. -->
 <script>
 /* 《今日霍格沃茨不宜恋爱》· V27.9 分离的 Supabase 客户端
@@ -469,6 +470,8 @@ async function uploadPublic(file,role='user',usage='post'){
  if(file.size>10*1024*1024)throw Error('图片不可超过 10 MB');
  const optimized=await hwOptimizePublicImage(file,usage);
  const type=optimized.type||initialType;
+ // New media uploads remain on Supabase until the reviewed migration is explicitly enabled.
+ if(window.HWImageKitMedia?.enabled)return window.HWImageKitMedia.uploadImage(client,optimized,role,usage);
  const folder=role==='admin'?'admin/'+user.id:'user/'+user.id;
  const filename=folder+'/'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random())+'.'+extForMime(type);
  const{error}=await client.storage.from('hw-public').upload(filename,optimized,{cacheControl:'31536000',upsert:false,contentType:type});if(error)throw error;
