@@ -259,6 +259,16 @@ body.dark .account-danger{background:#281316!important;color:#ff8496!important}
 .hw-mention-notice{border-left:3px solid var(--btn)}
 .hw-mention-notice small{color:var(--sub)}
 </style>
+
+<style id="hw-private-messages-disabled">
+/* Hide DM entry points and preserve existing messages in cloud storage. */
+.nav-item[data-view="messages"],
+#content [data-action="start-dm"],
+#content [data-action^="dm-"],
+#contact-card [data-action="start-dm"],
+#cast-search-results [data-action="start-dm"],
+.post-dm-shortcut,.message-layout,#user-message-file,#dm-attachment-text{display:none!important}
+</style>
 <link rel="stylesheet" href="./assets/css/christmas-mode.css">
 </head>
 <body>
@@ -270,7 +280,7 @@ body.dark .account-danger{background:#281316!important;color:#ff8496!important}
       <button class="nav-item active" data-view="feed"><span class="nav-ico">⌂</span><span>首页</span></button>
       <button class="nav-item" data-view="explore"><span class="nav-ico">⌕</span><span>探索</span></button>
       <button class="nav-item" data-view="unread" hidden><span class="nav-ico">◉</span><span>未浏览动态</span><span class="hw-unread-nav-badge" id="hw-unread-nav-count" hidden>0</span></button>
- <button class="nav-item" data-view="messages"><span class="nav-ico">✉</span><span>私信</span></button>
+ <button class="nav-item" data-view="messages" hidden aria-hidden="true" tabindex="-1"><span class="nav-ico">✉</span><span>私信</span></button>
       <button class="nav-item" data-view="bookmarks"><span class="nav-ico">♧</span><span>书签</span></button>
       <button class="nav-item" data-view="me"><span class="nav-ico">♙</span><span>个人资料</span></button>
     </div>
@@ -281,7 +291,7 @@ body.dark .account-danger{background:#281316!important;color:#ff8496!important}
   <main id="captureMain" class="center">
     <header class="topbar">
       <div class="topbar-main"><button id="back-button" class="top-icon" aria-label="返回" hidden>‹</button><h1 id="page-title">首页</h1><span class="hw-world-clock" id="hw-world-clock" title="与现实时间同步的霍格沃茨日期">1993年</span></div>
-      <div class="top-actions"><button class="icon-btn" id="theme-toggle" title="浅色/深色">◐</button><div class="hw-shot-wrap" data-noscreenshot><button class="small-outline hw-shot-launch" id="shot-toggle" aria-expanded="false" aria-controls="hw-shot-menu" type="button">📷 截图 ▾</button><div class="hw-shot-menu" id="hw-shot-menu" hidden><strong>选择截图范围</strong><button class="hw-shot-choice" id="shot-current" type="button">📄 当前内容（私信时只截当前对话）</button><button class="hw-shot-choice" id="shot-full" type="button">🖼️ 完整页面（含聊天列表与全部记录）</button><small>截图不包含按钮菜单、登录弹窗和外部悬浮条。</small></div></div><button id="hw-christmas-toggle" class="hw-christmas-toggle" type="button" aria-pressed="false" title="开启或关闭圣诞装饰">🎄 装饰</button></div>
+      <div class="top-actions"><button class="icon-btn" id="theme-toggle" title="浅色/深色">◐</button><div class="hw-shot-wrap" data-noscreenshot><button class="small-outline hw-shot-launch" id="shot-toggle" aria-expanded="false" aria-controls="hw-shot-menu" type="button">📷 截图 ▾</button><div class="hw-shot-menu" id="hw-shot-menu" hidden><strong>选择截图范围</strong><button class="hw-shot-choice" id="shot-current" type="button">📄 当前内容</button><button class="hw-shot-choice" id="shot-full" type="button">🖼️ 完整页面</button><small>截图不包含按钮菜单、登录弹窗和外部悬浮条。</small></div></div><button id="hw-christmas-toggle" class="hw-christmas-toggle" type="button" aria-pressed="false" title="开启或关闭圣诞装饰">🎄 装饰</button></div>
     </header>
     <section id="hw-global-player" class="hw-global-player" hidden data-noscreenshot aria-label="悬浮音乐播放器">
       <button type="button" id="hw-music-float" class="hw-music-float" aria-label="展开音乐播放器（可拖动）" aria-expanded="false" aria-controls="hw-music-panel" title="拖动CD封面移动 · 点击展开播放器">
@@ -318,9 +328,9 @@ body.dark .account-danger{background:#281316!important;color:#ff8496!important}
 
   <aside class="rightbar" aria-label="推荐与热门话题">
     <div class="search-decor" id="cast-search-widget"><label for="cast-search-input">⌕　搜索人物</label><input id="cast-search-input" type="search" placeholder="输入人物昵称或 @账号" autocomplete="off" aria-label="搜索开发者人物库"><div id="cast-search-results" class="cast-search-results" hidden></div></div>
-    <div class="sidecard" id="identity-card"><h2>欢迎来到霍格沃茨</h2><p>游客直接看剧情，不用注册。要点赞、评论、私信时，编一个游戏账号和密码即可。<br><small>🎮 玩家登录与开发者后台独立，互不退出或覆盖。</small></p><button class="primary" id="sidebar-login">🎮 游戏账号 / 游客</button></div>
+    <div class="sidecard" id="identity-card"><h2>欢迎来到霍格沃茨</h2><p>游客直接看剧情，不用注册。要点赞、评论时，编一个游戏账号和密码即可。<br><small>🎮 玩家登录与开发者后台独立，互不退出或覆盖。</small></p><button class="primary" id="sidebar-login">🎮 游戏账号 / 游客</button></div>
     <div class="sidecard" id="public-trends"><h2>有什么新鲜事</h2><div class="trend"><small>校园 · 热门</small><b>#霍格沃茨表白墙</b><span>🦉 今日消息</span></div><div class="trend"><small>魁地奇 · 热门</small><b>学院杯与赛前垃圾话</b><span>格兰芬多 vs 斯莱特林</span></div><div class="trend"><small>互联网 · 热门</small><b>main character energy</b><span>💀😭✨</span></div><div class="trend"><small>霍格莫德 · 热门</small><b>#WeekendLore</b><span>周末讨论</span></div></div>
-    <div class="sidecard" id="contact-card"><h2>人物联系人</h2><p>从这里快速打开人物主页或发私信。</p><div class="muted">正在加载联系人…</div></div>
+    <div class="sidecard" id="contact-card"><h2>人物联系人</h2><p>从这里快速打开人物主页。</p><div class="muted">正在加载联系人…</div></div>
     <div class="sidefoot">虚构霍格沃茨校园社交应用 · 非 X 官方网站</div>
   </aside>
 </div>
@@ -1218,10 +1228,9 @@ function renderContactsPanel(){
  const contacts=hwPublicDirectory();
  if(!contacts.length){box.innerHTML='<h2>人物联系人</h2><p>暂时没有可用联系人。</p>';return;}
  const visible=contacts.slice(0,state.showAllContacts?contacts.length:8);
- box.innerHTML='<h2>人物联系人</h2><p>点击角色发私信，点击玩家查看主页。</p><div class="contact-inline">'
+ box.innerHTML='<h2>人物联系人</h2><p>点击人物查看主页。</p><div class="contact-inline">'
   +visible.map(p=>{
-   const isChar=p.kind==='character';
-   return '<button class="contact-chip" data-action="'+(isChar?'start-dm':'profile')+'" data-kind="'+p.kind+'" data-id="'+E(p.id)+'" title="'+(isChar?'给 '+E(p.name)+' 发私信':'查看 '+E(p.name)+' 的主页')+'">'
+   return '<button class="contact-chip" data-action="profile" data-kind="'+p.kind+'" data-id="'+E(p.id)+'" title="查看 '+E(p.name)+' 的主页">'
     +avatar(p.avatar_url,p.name)+'<span>'+E(p.name)+'</span></button>';
   }).join('')+'</div>'
   +(contacts.length>8?'<button class="contact-toggle" data-action="toggle-contacts">'+(state.showAllContacts?'收起联系人':'查看全部 '+contacts.length+' 位联系人')+'</button>':'');
@@ -1510,11 +1519,11 @@ function hwChristmasToggle(){
  }
 }
 document.getElementById('hw-christmas-toggle').addEventListener('click',hwChristmasToggle);
-function renderPage(){document.body.classList.toggle('dark',state.theme==='dark');document.body.classList.toggle('hw-christmas-dark-feed',hwChristmas.on&&state.theme==='dark'&&state.view==='feed');const titleEl=$('page-title'),backEl=$('back-button'),secretEl=$('brand-secret'),navCurrent=$('nav-current'),identity=$('identity-card'),content=$('content');if(titleEl){if(state.view==='profile'){const p=state.profileKind==='character'?cache.characters.find(x=>x.id===state.profileId):cache.profiles.find(x=>x.id===state.profileId);const name=p?.name||p?.display_name||'个人资料';const count=cache.posts.filter(x=>profileAuthorMatches(x,state.profileKind,state.profileId)&&!x.parent_id&&visibleLocalePost(x)).length;titleEl.innerHTML=`<span class="profile-topbar-title"><strong>${E(name)}</strong><small>${count} 条帖子</small></span>`;}else titleEl.textContent=({feed:'首页',post:'帖子',explore:'探索',me:'我的主页',messages:'私信',bookmarks:'书签',unread:'未浏览动态'})[state.view]||'首页';}if(backEl)backEl.hidden=!['post','profile'].includes(state.view);
+function renderPage(){if(state.view==='messages')state.view='feed';document.body.classList.toggle('dark',state.theme==='dark');document.body.classList.toggle('hw-christmas-dark-feed',hwChristmas.on&&state.theme==='dark'&&state.view==='feed');const titleEl=$('page-title'),backEl=$('back-button'),secretEl=$('brand-secret'),navCurrent=$('nav-current'),identity=$('identity-card'),content=$('content');if(titleEl){if(state.view==='profile'){const p=state.profileKind==='character'?cache.characters.find(x=>x.id===state.profileId):cache.profiles.find(x=>x.id===state.profileId);const name=p?.name||p?.display_name||'个人资料';const count=cache.posts.filter(x=>profileAuthorMatches(x,state.profileKind,state.profileId)&&!x.parent_id&&visibleLocalePost(x)).length;titleEl.innerHTML=`<span class="profile-topbar-title"><strong>${E(name)}</strong><small>${count} 条帖子</small></span>`;}else titleEl.textContent=({feed:'首页',post:'帖子',explore:'探索',me:'我的主页',messages:'私信',bookmarks:'书签',unread:'未浏览动态'})[state.view]||'首页';}if(backEl)backEl.hidden=!['post','profile'].includes(state.view);
  document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===state.view));
  if(secretEl)secretEl.hidden=!state.bannerVisible;const brandLine=document.querySelector('.brand-line');if(brandLine)brandLine.hidden=state.view==='profile';
  const me=state.myProfile;if(navCurrent)navCurrent.innerHTML=`${avatar(me?.avatar_url,me?.display_name||'游客')}<span class="nav-user-name">${E(me?.display_name||'游客模式')}<br><small>${E(me?'@'+me.handle:'登录后可互动')}</small></span>`;
- if(identity)identity.innerHTML=me?`<h2>欢迎回来</h2><p>${E(me.display_name)} · @${E(me.handle)}</p><div style="display:flex;gap:7px;flex-wrap:wrap"><button class="small-outline" data-action="edit-me">编辑我的资料</button><button class="small-outline" data-action="sign-out">退出登录</button><button class="small-outline account-danger" data-action="delete-account">注销账号</button></div>`:`<h2>欢迎来到霍格沃茨</h2><p>游客直接看剧情，不用注册。要点赞、评论、私信时，编一个游戏账号和密码即可。<br><small>🎮 玩家登录与开发者后台独立，互不退出或覆盖。</small></p><button class="primary" data-action="login">🎮 游戏账号 / 游客</button>`;
+ if(identity)identity.innerHTML=me?`<h2>欢迎回来</h2><p>${E(me.display_name)} · @${E(me.handle)}</p><div style="display:flex;gap:7px;flex-wrap:wrap"><button class="small-outline" data-action="edit-me">编辑我的资料</button><button class="small-outline" data-action="sign-out">退出登录</button><button class="small-outline account-danger" data-action="delete-account">注销账号</button></div>`:`<h2>欢迎来到霍格沃茨</h2><p>游客直接看剧情，不用注册。要点赞、评论时，编一个游戏账号和密码即可。<br><small>🎮 玩家登录与开发者后台独立，互不退出或覆盖。</small></p><button class="primary" data-action="login">🎮 游戏账号 / 游客</button>`;
  if(content)content.innerHTML=({feed:renderFeed,post:renderDetail,explore:renderExplore,profile:renderProfile,me:renderProfile,messages:renderMessages,bookmarks:renderBookmarks,unread:hwUnreadPage})[state.view]?.()||renderFeed();hwMusicSyncControls();hwChristmasSync();hwClientDmDrawNav();hwWorldClockTick();
  renderContactsPanel();renderCastSearch();
  const sc=$('chat-scroll');if(sc)sc.scrollTop=sc.scrollHeight;hwUnreadBadge();requestAnimationFrame(hwUnreadWatch);
@@ -1592,6 +1601,7 @@ async function loadPrivate(){if(!state.user||!C)return;
 }
 async function ensureSignedInReady(){if(!state.user)return false;if(state.myProfile)return true;try{state.myProfile=await H.ensureUserProfile();return true}catch(e){toast('建立个人资料失败：'+H.errMsg(e));return false}}
 function navigate(view,opts={}){
+ if(view==='messages')view='feed';
  if(view!=="post")hwUnreadReturn=false;
  // Capture only when leaving the feed for a post; opening replies inside a thread must not overwrite it.
  if(view==='post'&&state.view==='feed'){
@@ -1685,7 +1695,7 @@ async function saveProfile(e){
   tell('保存失败：'+m,true);
  }finally{state.busy=false;if(button?.isConnected){button.disabled=false;button.textContent='保存资料';}}
 }
-async function startConversation(characterId){if(!needAuth())return;if(!await ensureSignedInReady())return;if(!discoverableCharacters().some(x=>x.id===characterId)){toast('此账号仅用于随机评论，不能作为人物联系人发起私信。');return;}
+async function startConversation(characterId){return;/* DM interface disabled */if(!needAuth())return;if(!await ensureSignedInReady())return;if(!discoverableCharacters().some(x=>x.id===characterId)){toast('此账号仅用于随机评论，不能作为人物联系人发起私信。');return;}
  const{data,error}=await C.from('hw_conversations').upsert({user_id:state.user.id,character_id:characterId},{onConflict:'user_id,character_id'}).select('*').single();if(error){toast('无法建立对话：'+H.errMsg(error));return}
  state.dmConversationId=data.id;await loadPrivate();navigate('messages');}
 async function sendMessage(){if(!needAuth())return;const convo=cache.conversations.find(x=>x.id===state.dmConversationId);if(!convo)return;
@@ -1908,6 +1918,7 @@ async function deleteMyAccount(){
  }
 }
 async function handleAction(action,el){const id=el.dataset.id;
+ if(action==='start-dm'||action.startsWith('dm-'))return;
  switch(action){case 'mention-choose':hwMentionChoose(el.dataset.kind,id);break;case 'mention-open':await hwOpenMention(id);break;case 'unread-open':hwOpenUnread(id);break;case 'ambient-open':hwAmbientMarkRead(el.dataset.ambientKey);hwUnreadReturn=true;navigate('post',{id});break;case 'login':showAuth();break;case 'sign-out':await H.signOut();toast('已退出');break;case 'delete-account':await deleteMyAccount();break;case 'post':navigate('post',{id});break;case 'music-play':hwMusicPlayPost(id);break;case 'profile':if(el.dataset.kind==='character'&&/^legacy_commenter_/i.test(String(id)))break;navigate('profile',{id,kind:el.dataset.kind});break;case 'like':await toggleLike(id);break;case 'bookmark':await toggleBookmark(id);break;case 'follow':await toggleFollow(id);break;case 'follow-user':await togglePlayerFollow(id);break;case 'reply':if(!needAuth())return;navigate('post',{id,replyTo:id});break;case 'repost':await repost(id);break;case 'delete':await deletePost(id);break;case 'submit-post':await submitPost(el.dataset.parent||'');break;
  case 'toggle-dm-contacts':state.showAllDMContacts=!state.showAllDMContacts;renderPage();break;case 'toggle-contacts':state.showAllContacts=!state.showAllContacts;renderContactsPanel();break;case 'profile-tab':state.profileTab=el.dataset.tab||'posts';renderPage();break;case 'edit-me':if(!needAuth())return;navigate('me');state.editingProfile=true;renderPage();break;case 'edit-profile':if(!needAuth())return;state.editingProfile=true;renderPage();break;case 'cancel-profile':state.editingProfile=false;renderPage();break;case 'upload-avatar':$('user-avatar-file').click();break;case 'upload-cover':$('user-cover-file').click();break;
  case 'start-dm':await startConversation(id);break;case 'dm-delete-conversation':await deleteConversation(id);break;case 'dm-select':state.dmConversationId=id;hwClientDmMarkRead(id);renderPage();break;case 'dm-send':await sendMessage();break;case 'dm-recall':await recallMessage(id);break;
@@ -1966,7 +1977,7 @@ window.addEventListener('focus',refreshPublicTrends);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPublicTrends()});
 setInterval(()=>{if(!document.hidden)refreshPublicTrends()},25000);
 
-function restoreHash(){const h=decodeURIComponent(location.hash.replace(/^#/,''));if(h.startsWith('post:')){state.postId=h.slice(5);state.view='post'}else if(h.startsWith('profile:')){const match=/^profile:(character|user):(.+)$/.exec(h);if(match){state.profileKind=match[1];state.profileId=match[2];state.view='profile';}}else if(['feed','explore','messages','bookmarks','unread'].includes(h))state.view=h;}
+function restoreHash(){const h=decodeURIComponent(location.hash.replace(/^#/,''));if(h==='messages'){state.view='feed';history.replaceState(null,'','#feed');return;}if(h.startsWith('post:')){state.postId=h.slice(5);state.view='post'}else if(h.startsWith('profile:')){const match=/^profile:(character|user):(.+)$/.exec(h);if(match){state.profileKind=match[1];state.profileId=match[2];state.view='profile';}}else if(['feed','explore','messages','bookmarks','unread'].includes(h))state.view=h;}
 // Standalone picture viewer. It never changes the image's original post-opening action.
 // Decorate only displayed content images, leaving avatars and other interactive items intact.
 (function hwLargeImageViewer(){
