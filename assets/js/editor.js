@@ -4274,13 +4274,14 @@ document.head.insertAdjacentHTML('beforeend','<style>'
  +'#hw-dev-mention-menu .hw-dev-mention-choice{box-sizing:border-box;display:flex;gap:10px;align-items:center;width:100%;border:0;background:transparent;color:inherit;padding:8px;border-radius:8px;text-align:left;cursor:pointer}'
  +'#hw-dev-mention-menu .hw-dev-mention-choice:hover,#hw-dev-mention-menu .hw-dev-mention-choice.active{background:var(--hover,rgba(128,128,128,.09))}'
  +'#hw-dev-mention-menu .hw-dev-mention-avatar{width:36px;height:36px;flex:0 0 36px;object-fit:cover;border-radius:50%;background:#cbd5df;display:flex;align-items:center;justify-content:center;font-size:15px;color:#334155}'
+ +'#hw-dev-mention-menu .hw-dev-mention-hint{position:sticky;top:0;z-index:1;padding:7px 8px;font-size:12px;opacity:.8;background:var(--toolcard,var(--surface,#fff));border-bottom:1px solid var(--toolborder,var(--stroke,#ddd))}'
  +'#hw-dev-mention-menu .hw-dev-mention-choice strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
  +'#hw-dev-mention-menu .hw-dev-mention-choice small{display:block;font-size:12px;opacity:.7}'
  +'</style>');
 function hwDevMentionCandidates(query){
  const q=String(query||'').toLocaleLowerCase();
- const all=[...(state.people||[]).filter(p=>p.handle&&String(p.id)!=='sample_my_account'&&!String(p.id||'').startsWith('legacy_commenter_'))
-  .map(p=>({id:p.id,handle:p.handle,name:p.name||p.handle,avatar:p.avatar||'',kind:'character'})),...hwDevMentionPick.cloud];
+ const all=[...hwDevMentionPick.cloud,...(state.people||[]).filter(p=>p.handle&&String(p.id)!=='sample_my_account'&&!String(p.id||'').startsWith('legacy_commenter_'))
+  .map(p=>({id:p.id,handle:p.handle,name:p.name||p.handle,avatar:p.avatar||'',kind:'character'}))];
  const handles=new Map();
  for(const p of all){
   const key=String(p.handle||'').replace(/^@/,'').toLowerCase();
@@ -4288,25 +4289,33 @@ function hwDevMentionCandidates(query){
   handles.set(key,{...p,handle:key});
  }
  return [...handles.values()].filter(p=>p.handle.includes(q)||String(p.name||'').toLocaleLowerCase().includes(q))
- .sort((a,b)=>a.name.localeCompare(b.name,'zh-CN')||a.handle.localeCompare(b.handle)).slice(0,12);
+ .sort((a,b)=>a.name.localeCompare(b.name,'zh-CN')||a.handle.localeCompare(b.handle));
 }
 async function hwDevMentionFetchPeople(force=false){
  const H=window.HWCloud;
- if(!H?.client||!H.user||!window.hwCloudIsAdmin?.())return;
+ // Profile and public-cast reads are public; admin status can initialize later.
+ if(!H?.client||state.clientMode!=='developer')return;
  if(hwDevMentionPick.pending)return hwDevMentionPick.pending;
  if(!force&&Date.now()-hwDevMentionPick.fetched<120000)return;
  hwDevMentionPick.pending=(async()=>{
-  const [profiles,chars,cast]=await Promise.all([
+  const results=await Promise.allSettled([
    H.client.from('hw_profiles').select('id,handle,display_name,avatar_url').limit(1000),
    H.client.from('hw_characters').select('id,handle,name,avatar_url').limit(1000),
    H.client.from('hw_site_settings').select('value').eq('key','public_cast_ids').maybeSingle()
   ]);
-  if(profiles.error||chars.error||cast.error)throw(profiles.error||chars.error||cast.error);
+  const [profiles,chars,cast]=results.map(result=>result.status==='fulfilled'?result.value:{error:result.reason});
+  const profilesOk=!profiles.error,castOk=!chars.error&&!cast.error;
+  if(!profilesOk)console.warn('开发端 @ 玩家名单读取失败',profiles.error);
+  if(!castOk)console.warn('开发端 @ 公开角色名单读取失败',chars.error||cast.error);
+  if(!profilesOk&&!castOk)throw new Error('开发端 @ 云端名单暂不可用');
+  const previous=hwDevMentionPick.cloud;
   const official=new Set(Array.isArray(cast.data?.value)?cast.data.value.map(String):[]);
   hwDevMentionPick.cloud=[
-   ...(chars.data||[]).filter(p=>official.has(String(p.id)))
-      .map(p=>({id:p.id,handle:p.handle,name:p.name||p.handle,avatar:p.avatar_url||'',kind:'character'})),
-   ...(profiles.data||[]).map(p=>({id:p.id,handle:p.handle,name:p.display_name||p.handle,avatar:p.avatar_url||'',kind:'user'}))
+   ...(castOk?(chars.data||[]).filter(p=>official.has(String(p.id)))
+      .map(p=>({id:p.id,handle:p.handle,name:p.name||p.handle,avatar:p.avatar_url||'',kind:'character'}))
+      :previous.filter(p=>p.kind==='character')),
+   ...(profilesOk?(profiles.data||[]).map(p=>({id:p.id,handle:p.handle,name:p.display_name||p.handle,avatar:p.avatar_url||'',kind:'user'}))
+      :previous.filter(p=>p.kind==='user'))
   ];
   hwDevMentionPick.fetched=Date.now();
   if(hwDevMentionPick.target?.isConnected)hwDevMentionUpdate(hwDevMentionPick.target);
@@ -4335,7 +4344,7 @@ function hwDevMentionUpdate(area){
  const choices=hwDevMentionCandidates(match[2]);
  hwDevMentionPick.target=area;hwDevMentionPick.start=pos-match[2].length-1;hwDevMentionPick.end=pos;
  hwDevMentionPick.options=choices;hwDevMentionPick.current=0;
- hwDevMentionMenu.innerHTML=choices.map((p,i)=>{
+ hwDevMentionMenu.innerHTML=(choices.length>5?'<div class="hw-dev-mention-hint">共 '+choices.length+' 位，可滚动查看更多，也可继续输入筛选</div>':'')+choices.map((p,i)=>{
   const pic=p.avatar?'<img class="hw-dev-mention-avatar" src="'+esc(p.avatar)+'" alt="">'
     :'<span class="hw-dev-mention-avatar">'+esc(String(p.name||'?').slice(0,1))+'</span>';
   return '<button type="button" role="option" aria-selected="'+(i===0)+'" class="hw-dev-mention-choice'+(i===0?' active':'')+'" data-mention-index="'+i+'">'+pic
