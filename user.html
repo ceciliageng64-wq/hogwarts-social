@@ -590,15 +590,19 @@ function hwClientApplyResumePosition(){
  const found=!!anchor;
  if(found)window.scrollTo({top:Math.max(0,window.scrollY+anchor.getBoundingClientRect().top-saved.offset),behavior:'instant'});
  else window.scrollTo({top:Math.max(0,saved.scrollY),behavior:'instant'});
- if(found||++hwClientResumeAttempts>10){
-  // Re-apply after image layout settles, then release scroll persistence.
+ // Restore should survive the later auth render, not just the first cached paint.
+ // Older feeds may need one more cached/root page before the anchor exists.
+ const attempts=++hwClientResumeAttempts;
+ if(!found&&saved.view==='feed'&&hwRootHasMore&&attempts%3===0&&attempts<18){
+  void hwLoadMoreRootRows().then(()=>{if(hwClientResumePosition===saved){renderPage();hwClientApplyResumePosition()}}).catch(console.warn);
+ }
+ if((found&&state.authReady)||attempts>24){
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
    const next=saved.anchorId?document.querySelector('#content .post[data-post-id="'+CSS.escape(saved.anchorId)+'"]'):null;
    if(next)window.scrollTo({top:Math.max(0,window.scrollY+next.getBoundingClientRect().top-saved.offset),behavior:'instant'});
-   hwClientResumePosition=null;
-   hwClientSaveView();
+   if(hwClientResumePosition===saved){hwClientResumePosition=null;hwClientSaveView()}
   }));
- }else setTimeout(hwClientApplyResumePosition,120);
+ }else setTimeout(hwClientApplyResumePosition,130);
 }
 function restorePagePosition(saved){
  if(!saved)return;
