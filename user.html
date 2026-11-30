@@ -2822,7 +2822,11 @@ if(hwClientHash&&hwClientBootView){
  const same=state.view===saved.view&&(state.view!=='post'||state.postId===saved.postId)
    &&(state.view!=='profile'||(state.profileKind===saved.profileKind&&state.profileId===saved.profileId));
  if(!same)hwClientBootView=null;
- else if(state.view==='profile')state.profileTab=['posts','replies','media','likes'].includes(saved.profileTab)?saved.profileTab:'posts';
+ else {
+  if(state.view==='profile')state.profileTab=['posts','replies','media','likes'].includes(saved.profileTab)?saved.profileTab:'posts';
+  if(state.view==='feed'&&Number(saved.feedShown)>12)
+   hwFeedPaging.shown=Math.max(12,Math.min(240,Math.ceil(saved.feedShown/12)*12));
+ }
 }
 if('scrollRestoration' in history)history.scrollRestoration='manual';
 // Give IndexedDB a short head start: avoid painting an empty feed immediately
