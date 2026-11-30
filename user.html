@@ -2161,7 +2161,18 @@ async function setAuthState(user){state.user=user||null;state.loggedIn=!!user;st
 function subscribe(){if(!C)return;
  if(publicChannel)C.removeChannel(publicChannel);
  // All public events are coalesced. Revision checks decide what actually changed.
- publicChannel=C.channel('hw-public-v27').on('postgres_changes',{event:'*',schema:'public',table:'hw_posts'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_characters'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_profiles'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_likes'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_follows'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_user_follows'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_site_settings',filter:'key=eq.public_trends'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_site_settings',filter:'key=eq.public_cast_ids'},scheduleRefresh).subscribe();
+ // One six-row revision stream replaces eight busy table subscriptions.
+ // The payload contains only group_name/version, never full posts or images.
+ publicChannel=C.channel('hw-public-revisions-v1')
+  .on('postgres_changes',{event:'UPDATE',schema:'public',table:'hw_public_cache_versions'},payload=>{
+   const row=payload.new||{};
+   if(!hwPublicGroups.includes(row.group_name))return;
+   if(hwPublicKnownGroups.has(row.group_name)&&String(row.version)===hwPublicVersions[row.group_name])return;
+   scheduleRefresh();
+  })
+  .subscribe(status=>{
+   if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')hwPublicRealtimeDirty=true;
+  });
  if(personalChannel)C.removeChannel(personalChannel);
  if(state.user)personalChannel=C.channel('hw-personal-'+state.user.id).on('postgres_changes',{event:'*',schema:'public',table:'hw_mentions'},()=>hwLoadMentions(true)).subscribe();}
 // Avoid cloud reads on background tabs and coalesce short interaction bursts.
@@ -2173,7 +2184,7 @@ function scheduleRefresh(){
   if(document.hidden){hwPublicRealtimeDirty=true;return}
   hwPublicRealtimeDirty=false;
   loadPublic(true).catch(error=>console.warn('公开动态同步失败',error));
- },1600);
+ },900);
 }
 document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&hwPublicRealtimeDirty)scheduleRefresh();
