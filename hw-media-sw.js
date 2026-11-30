@@ -8,6 +8,9 @@ const HW_IMAGE_CACHE='hw-public-image-cache-v1'; // retain previously cached pic
 const HW_MAX_IMAGE_ENTRIES=1200;
 const HW_STORAGE_HOST='jxviljkxbcucytmxqviu.supabase.co';
 const HW_IMAGEKIT_HOST='ik.imagekit.io';
+const HW_IMAGEKIT_LEGACY='https://ik.imagekit.io/hogwartssocial/hogwarts/legacy/';
+// Historical media is validated against the complete 2,338-row copy manifest.
+// Keep DB URLs and Supabase originals unchanged for immediate, safe rollback.
 const HW_PENDING_IMAGES=new Map();
 const HW_AUDIO_CACHE='hw-public-audio-cache-v1';
 const HW_PENDING_AUDIO=new Map();
@@ -17,6 +20,36 @@ const HW_MAX_AUDIO_CACHE_BYTES=200*1024*1024;
 const HW_AUDIO_EXTENSION=/\.(mp3|m4a|aac|ogg|opus|wav|flac)$/i;
 const HW_IMAGE_EXTENSION=/\.(png|jpe?g|webp|gif|avif)$/i;
 
+
+
+function hwCopiedMediaMirror(value,bucket){
+ let url;try{url=new URL(value)}catch{return null}
+ if(url.protocol!=='https:'||url.hostname!==HW_STORAGE_HOST)return null;
+ const prefix='/storage/v1/object/public/'+bucket+'/';
+ if(!url.pathname.startsWith(prefix))return null;
+ const objectPath=url.pathname.slice(prefix.length);
+ if(!objectPath||objectPath.startsWith('/')||objectPath.includes('..'))return null;
+ const extension=bucket==='hw-audio'?HW_AUDIO_EXTENSION:HW_IMAGE_EXTENSION;
+ if(!extension.test(objectPath))return null;
+ return HW_IMAGEKIT_LEGACY+bucket+'/'+objectPath;
+}
+async function hwFetchCopiedMedia(request,bucket,{fullAudio=false}={}){
+ const target=hwCopiedMediaMirror(request.url,bucket);
+ if(target){
+  try{
+   const headers=new Headers();
+   if(!fullAudio&&request.headers?.has('range'))headers.set('range',request.headers.get('range'));
+   const mirror=await fetch(new Request(target,{
+    method:'GET',mode:'cors',credentials:'omit',headers,redirect:'follow'
+   }));
+   // A missing, blocked or unreadable mirror must never break the original post.
+   if(mirror.ok&&mirror.type!=='opaque')return mirror;
+  }catch{/* Preserve the old working URL as a fail-safe. */}
+ }
+ return fullAudio
+  ?fetch(new Request(request.url,{method:'GET',mode:'cors',credentials:'omit'}))
+  :fetch(request);
+}
 
 function hwIsPublicAudioUrl(value){
  let url;try{url=new URL(value)}catch{return false}
@@ -51,7 +84,7 @@ async function hwPrefetchPublicAudio(url){
  if(!pending){
   pending=(async()=>{
    let response;
-   try{response=await fetch(new Request(url,{method:'GET',mode:'cors',credentials:'omit',cache:'no-store'}))}
+   try{response=await hwFetchCopiedMedia(new Request(url,{method:'GET',mode:'cors',credentials:'omit',cache:'no-store'}),'hw-audio',{fullAudio:true})}
    catch(error){return {ok:false,reason:'network',message:String(error)}}
    if(!response?.ok||response.status!==200||response.type==='opaque')return {ok:false,reason:'not-readable'};
    const contentType=response.headers.get('content-type')||'';
@@ -156,7 +189,7 @@ self.addEventListener('fetch',event=>{
     if(pending){await pending;cached=await cache.match(request.url,{ignoreVary:true}).catch(()=>null)}
    }
    if(cached)return hwAudioRangeResponse(cached,request);
-   return fetch(request);
+   return hwFetchCopiedMedia(request,'hw-audio');
   })());
   return;
  }
@@ -174,7 +207,7 @@ self.addEventListener('fetch',event=>{
   let inFlight=HW_PENDING_IMAGES.get(key);
   if(!inFlight){
    inFlight=(async()=>{
-    const response=await fetch(request);
+    const response=await hwFetchCopiedMedia(request,'hw-public');
     // Opaque cross-origin responses inflate browser quota and can hide 404 errors.
     // CORS-enabled public images still get persistent caching.
     if(response&&response.ok&&response.type!=='opaque'){
