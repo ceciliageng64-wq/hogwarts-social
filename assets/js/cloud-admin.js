@@ -994,10 +994,23 @@ async function publish(){
   for(let i=0;i<chars.length;i+=60){const{error}=await u().from('hw_characters').upsert(chars.slice(i,i+60),{onConflict:'id'});if(error)throw error;}
   // Persist the official directory only after all referenced character rows exist.
   const nextCastFingerprint=hwPublishFingerprint(publishedCastIds);
-  // Always sync the small public directory. A cached fingerprint must never leave
-  // removed people visible as client contacts if an earlier publish was interrupted.
-  const {error:castError}=await u().from('hw_site_settings').upsert({key:'public_cast_ids',value:publishedCastIds,updated_at:new Date().toISOString()},{onConflict:'key'});
-  if(castError)throw Error('同步人物搜索名单失败：'+castError.message);
+  // Verify the live directory, then write ONLY if membership really changed.
+  // Avoid unnecessary settings revision bumps and downstream player refreshes
+  // on every ordinary post publish. A remote read also protects interrupted
+  // publishes and changes from another admin device.
+  const {data:liveCast,error:castReadError}=await u().from('hw_site_settings')
+   .select('value').eq('key','public_cast_ids').maybeSingle();
+  if(castReadError)throw Error('核对人物搜索名单失败：'+castReadError.message);
+  const publishedSet=new Set(publishedCastIds.map(String));
+  const remoteCast=Array.isArray(liveCast?.value)?liveCast.value.map(String):null;
+  const castUnchanged=remoteCast!==null&&remoteCast.length===publishedSet.size
+   &&remoteCast.every(id=>publishedSet.has(id));
+  if(!castUnchanged){
+   const {error:castError}=await u().from('hw_site_settings').upsert({
+    key:'public_cast_ids',value:publishedCastIds,updated_at:new Date().toISOString()
+   },{onConflict:'key'});
+   if(castError)throw Error('同步人物搜索名单失败：'+castError.message);
+  }
   // Character profile likes live in a separate public snapshot. They are not
   // authored timeline posts and must never be inserted into hw_posts.
   const nextLikesFingerprint=hwPublishFingerprint({likes:snapshot.profileLikes,cast:publishedCastIds});
