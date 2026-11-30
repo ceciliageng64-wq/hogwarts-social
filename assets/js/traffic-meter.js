@@ -5,7 +5,7 @@ if(window.HWTrafficMeter&&window.HWTrafficMeter.version===2)return;
 const KEY='gg-local-traffic-v2',OLD_KEY='gg-local-traffic-v1',DAY=86400000,MAX_ROUTES=90;
 const providers=['github','supabase','imagekit'];
 const bucket=()=>({requests:0,bytes:0,cached:0,unknown:0});
-const fresh=()=>({since:Date.now(),buckets:{github:bucket(),supabase:bucket(),imagekit:bucket()},api:{total:0,failed:0,bytes:0,measured:0,unknown:0,categories:{},routes:{}},lastAt:0});
+const fresh=()=>({since:Date.now(),buckets:{github:bucket(),supabase:bucket(),imagekit:bucket()},api:{total:0,failed:0,bytes:0,measured:0,unknown:0,categories:{},routes:{},resourceTotal:0,resourceCategories:{},resourceRoutes:{}},lastAt:0});
 function valid(d){return d&&Number.isFinite(d.since)&&Date.now()-d.since<DAY&&d.buckets&&d.api&&d.api.routes}
 function store(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch{}}
 function restore(){
@@ -33,6 +33,7 @@ function classify(name){
 }
 function resource(e){
  const k=classify(e.name);if(!k)return;
+ if(k==='supabase')resourceApi(e);
  const d=ensure(),b=d.buckets[k];b.requests++;
  // A nonzero transferSize is a browser-visible transfer, not billing egress.
  if(e.transferSize>0)b.bytes+=e.transferSize;
@@ -56,10 +57,11 @@ function details(url,method){
  table==='hw_posts'||table==='hw_public_feed_page'||table.startsWith('rpc/hw_public_')?'帖子及分页':
  table==='hw_profiles'||table==='hw_characters'?'人物与玩家资料':
  table==='hw_site_settings'?'网站设置':
+ table==='hw_admins'?'后台管理与权限':
  /^(hw_likes|hw_follows|hw_user_follows|hw_mentions|hw_bookmarks|hw_post_reads)$/.test(table)?'互动与通知':
  table.startsWith('hw_imagekit_')||table.includes('cleanup')||table.includes('media_gc')?'媒体维护':
  table.startsWith('rpc/')?'数据库函数':
- rest?'其他数据库':'其他接口';
+ table.startsWith('hw_')?'GG 业务数据':rest?'其他数据库':'其他接口';
  // Only endpoint paths, not URLs, tokens, user IDs, query values or response bodies.
  let route=path;
  if(rest&&table.startsWith('rpc/'))route='/rest/v1/'+table;
@@ -83,6 +85,20 @@ function count(details,status,bytes){
  const r=a.routes[key]||(a.routes[key]={category:details.category,requests:0,failed:0,bytes:0,measured:0,unknown:0});
  r.requests++;if(status===0||status>=400)r.failed++;
  if(bytes!==null&&Number.isFinite(bytes)&&bytes>=0){r.bytes+=bytes;r.measured++}else r.unknown++;
+ d.lastAt=Date.now();dirty=true;
+}
+function resourceApi(e){
+ const d=ensure(),a=d.api;a.resourceTotal=(a.resourceTotal||0)+1;
+ const info=details(e.name,'RESOURCE');if(!info)return;
+ const cat=a.resourceCategories||(a.resourceCategories={});
+ const c=cat[info.category]||(cat[info.category]={requests:0,unknownMethod:0});
+ c.requests++;c.unknownMethod++;
+ const routes=a.resourceRoutes||(a.resourceRoutes={});
+ const key=info.route;
+ const r=routes[key]||(routes[key]={category:info.category,requests:0,initiatorTypes:{}});
+ r.requests++;
+ const initiator=e.initiatorType||'unknown';
+ r.initiatorTypes[initiator]=(r.initiatorTypes[initiator]||0)+1;
  d.lastAt=Date.now();dirty=true;
 }
 function responseLength(res){
