@@ -4602,4 +4602,33 @@ window.addEventListener('resize',()=>{if(!hwDevMentionMenu.hidden)hwDevMentionPo
 window.addEventListener('hw:dev-mentions-refresh',()=>hwDevMentionFetchPeople(true).catch(console.warn));
 hwDevMentionFetchPeople().catch(console.warn);
 
+// V42: on the first developer load, land on the newest mixed home timeline.
+// Do not steal navigation after a real user interaction (editing stays reachable).
+let hwDevLandingInteracted=false,hwDevLandingApplied=false;
+document.addEventListener('pointerdown',e=>{
+ if(e.isTrusted)hwDevLandingInteracted=true;
+},{capture:true,passive:true});
+document.addEventListener('keydown',e=>{
+ if(e.isTrusted)hwDevLandingInteracted=true;
+},true);
+function hwDevEnsureInitialHome(){
+ if(hwDevLandingApplied||hwDevLandingInteracted||state.clientMode!=='developer')return;
+ hwDevLandingApplied=true;
+ hwDevFeedPage='home';
+ hwDevFeedFocus='';
+ hwDevFeedExpanded='';
+ state.hwSelectedPost=null;
+ state.viewMode='thread';
+ syncFields();
+ render();
+ // A browser may restore the previous scroll position even after a fresh render.
+ if('scrollRestoration' in history)history.scrollRestoration='manual';
+ requestAnimationFrame(()=>{
+  if(!hwDevLandingInteracted)window.scrollTo({top:0,left:0,behavior:'instant'});
+ });
+ window.hwDevCloudFeed?.refresh?.().catch(err=>console.warn('开发端首页刷新失败',err));
+}
+if(document.readyState==='complete')setTimeout(hwDevEnsureInitialHome,0);
+else window.addEventListener('load',hwDevEnsureInitialHome,{once:true});
+
 })();
