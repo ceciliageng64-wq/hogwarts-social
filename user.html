@@ -1702,6 +1702,8 @@ async function hwAllFollowRows(table,columns,first,second){
 const hwPublicGroups=['posts','characters','profiles','social','settings','music'];
 const hwPublicFields=['posts','characters','profiles','likes','follows','userFollows','trends','castIds','characterLikes','musicLibrary'];
 let hwPublicLoading=null,hwPublicLoadedScope='',hwPublicVersions={},hwPublicKnownGroups=new Set();
+let hwPostDeltaCursor=null,hwPostDeltaLastMode='full';
+
 const hwPublicScope=()=>String(state.user?.id||'guest');
 function hwPublicPack(){const result={};for(const k of hwPublicFields)result[k]=cache[k]??null;return result}
 async function hwPublicPersist(){
@@ -1722,9 +1724,53 @@ async function hwReadPublicVersions(){
  if(hwPublicGroups.some(g=>!versions[g]))throw Error('公开数据版本表不可用');
  return versions;
 }
+// Compact change records let repeated visits and realtime updates retrieve only changed posts.
+// The initial/cold snapshot stays complete so deep comment threads and saved links keep working.
+async function hwPostChangeHead(){
+ const {data,error}=await C.from('hw_post_change_log').select('seq').order('seq',{ascending:false}).limit(1);
+ if(error)throw error;
+ return Number(data?.[0]?.seq||0);
+}
+async function hwFetchPostsIncrementally(){
+ if(hwPostDeltaCursor!==null&&hwPublicKnownGroups.has('posts')&&cache.posts.length){
+  try{
+   const {data:events,error}=await C.from('hw_post_change_log')
+    .select('seq,post_id,operation').gt('seq',hwPostDeltaCursor)
+    .order('seq',{ascending:true}).limit(121);
+   if(error)throw error;
+   if(events?.length&&events.length<=120){
+    const ids=[...new Set(events.map(e=>String(e.post_id)).filter(Boolean))];
+    let live=[];
+    for(let i=0;i<ids.length;i+=50){
+     const {data,error:rowsError}=await C.from('hw_posts').select('*').in('id',ids.slice(i,i+50));
+     if(rowsError)throw rowsError;
+     live.push(...(data||[]));
+    }
+    const next=new Map(cache.posts.map(row=>[String(row.id),row]));
+    for(const id of ids)next.delete(id);
+    for(const row of live)next.set(String(row.id),row);
+    hwPostDeltaCursor=Number(events.at(-1).seq);
+    hwPostDeltaLastMode='delta';
+    return {posts:[...next.values()]};
+   }
+   if(events?.length===0){
+    // Missing change history or a raced revision is not proof that no rows changed.
+    hwPostDeltaLastMode='fallback';
+   }
+  }catch(error){console.warn('增量同步失败，将安全读取完整帖子缓存',error)}
+ }
+ // Read the cursor BEFORE the full snapshot; any concurrent write remains observable.
+ let startingCursor=null;
+ try{startingCursor=await hwPostChangeHead()}catch(error){console.warn('帖子变更游标读取失败',error)}
+ const {data,error}=await C.from('hw_posts').select('*').order('created_at',{ascending:false}).limit(3000);
+ if(error)throw error;
+ hwPostDeltaCursor=startingCursor;
+ hwPostDeltaLastMode='full';
+ return {posts:data||[]};
+}
 async function hwFetchPublicGroup(group){
  let r;
- if(group==='posts'){r=await C.from('hw_posts').select('*').order('created_at',{ascending:false}).limit(3000);if(r.error)throw r.error;return {posts:r.data||[]}}
+ if(group==='posts')return hwFetchPostsIncrementally();
  if(group==='characters'){r=await C.from('hw_characters').select('*').order('name').limit(1000);if(r.error)throw r.error;return {characters:r.data||[]}}
  if(group==='profiles'){r=await hwAllPlayerProfiles();if(r.error)throw r.error;return {profiles:r.data||[]}}
  if(group==='social'){
@@ -1755,7 +1801,7 @@ async function hwFetchPublicGroup(group){
 }
 async function hwRestorePublicCache(scope){
  if(hwPublicLoadedScope===scope)return;
- hwPublicLoadedScope=scope;hwPublicVersions={};hwPublicKnownGroups=new Set();
+ hwPublicLoadedScope=scope;hwPublicVersions={};hwPublicKnownGroups=new Set();hwPostDeltaCursor=null;
  let item=null;
  try{item=await window.HWPublicSnapshot?.read(scope)}catch(e){console.warn('本地缓存不可读',e)}
  if(scope!==hwPublicScope()||scope!==hwPublicLoadedScope)return;
