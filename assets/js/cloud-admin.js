@@ -720,7 +720,7 @@ $('hwTimelineItems').onclick=e=>{const b=e.target.closest('[data-v32-open]');if(
 $('hwTimelineDetail').onclick=async e=>{const action=e.target.closest('button')?.id;if(!action)return;const p=v32.posts.find(x=>x.id===v32.selected);if(!p)return;const button=e.target.closest('button');button.disabled=true;try{
  if(action==='v32RandomReply'){$('v32ReplyText').value=['我真的笑出声了😭','不是吧，怎么连这里也开始吵起来了💀','等一下，这事我得问问凯蒂。','格兰芬多表示我们有话要说🦁','这个我支持，但训练还是不能迟到🙂','这条得留着，等比赛结束再看。'][Math.floor(Math.random()*6)];return;}
  if(action==='v32Save'){const metrics={...(p.metrics||{})};for(const input of $('hwTimelineDetail').querySelectorAll('[data-v32-metric]'))metrics[input.dataset.v32Metric]=input.value.trim()||'0';if(p.author_kind==='character'){const body=$('v32Body').value.trim();const{error}=await u().from('hw_posts').update({body,metrics}).eq('id',p.id).eq('author_kind','character');if(error)throw error;v32RememberOverride(p.id,body,metrics);status('人物帖子正文和互动数字已更新。');}else{const{error}=await u().rpc('hw_admin_set_post_metrics',{p_post_id:p.id,p_metrics:metrics});if(error)throw error;status('玩家帖互动数字已更新；玩家正文保持不变。');}}
- if(action==='v32Delete'){if(p.author_kind!=='character'||!confirm('确定删除这条人物帖子及其评论吗？此操作无法撤销。'))return;const{error}=await u().from('hw_posts').delete().eq('id',p.id).eq('author_kind','character');if(error)throw error;delete v32Overrides[p.id];try{localStorage.setItem('hw-v32-cloud-overrides',JSON.stringify(v32Overrides))}catch{}v32.selected='';status('帖子已从云端删除。');}
+ if(action==='v32Delete'){if(p.author_kind!=='character'||!confirm('确定删除这条人物帖子及其评论吗？此操作无法撤销。'))return;const{data,error}=await u().from('hw_posts').delete().eq('id',p.id).eq('author_kind','character').select('id');if(error)throw error;if(!data?.some(x=>x.id===p.id))throw Error('云端未确认删除帖子，请检查权限');delete v32Overrides[p.id];try{localStorage.setItem('hw-v32-cloud-overrides',JSON.stringify(v32Overrides))}catch{}v32.selected='';status('帖子已从数据库删除；无引用媒体已加入物理清理队列。');}
  if(action==='v32SendReply'){const body=$('v32ReplyText').value.trim(),character_id=$('v32ReplyCharacter').value;if(!body||!character_id)throw Error('请选择角色并输入评论');const {error}=await u().from('hw_posts').insert({id:'v32:'+crypto.randomUUID(),author_kind:'character',character_id,user_id:null,parent_id:p.id,quote_id:null,body,language:p.language||'zh',metrics:{likes:'0',replies:'0',reposts:'0',views:'0',bookmarks:'0'}});if(error)throw error;status('✅ 角色评论已发布，玩家刷新后即可看到。');}
  await v32Reload();
  }catch(err){status('帖子操作失败：'+H.errMsg(err))}finally{button.disabled=false;}};
@@ -1097,12 +1097,26 @@ async function publish(){
    return false;
   };
   const stale=migrationFirstPublish?[]:(existingResp.data||[]).filter(p=>!desiredPostIds.has(p.id)&&!isRetiredHistory(p)).map(p=>p.id);
-  // Delete deepest children first to avoid dangling refs from existing content.
-  for(const id of stale){const{error}=await u().from('hw_posts').delete().eq('id',id);if(error)console.warn('Failed to prune stale V26 content',id,error.message);else delete v32Overrides[id];}try{localStorage.setItem('hw-v32-cloud-overrides',JSON.stringify(v32Overrides))}catch{}
-  // Removed official cast members are hidden by public_cast_ids above.
-  // Preserve their cloud row, posts, comments and private conversation history:
-  // deleting a character through a library edit must not cascade-delete content.
-  status(`✅ 增量发布完成：更新 ${chars.length} 位人物、${docPostRows.length} 条帖子或评论；未修改 ${reusedCharacters} 位人物和 ${reusedPosts} 条内容已跳过。玩家端正式联系人已严格同步为人物库 ${publishedCastIds.length} 位；删除的人物不再公开展示。`);
+  // Fail closed: a failed cloud deletion must never be presented as a successful publish.
+  // Database DELETE triggers enqueue now-unreferenced ImageKit / Storage files for GC.
+  for(const id of stale){
+   const {error}=await u().from('hw_posts').delete().eq('id',id);
+   if(error)throw Error('删除云端旧帖子 '+id+' 失败：'+error.message);
+   delete v32Overrides[id];
+  }
+  try{localStorage.setItem('hw-v32-cloud-overrides',JSON.stringify(v32Overrides))}catch{}
+  // Only delete characters explicitly confirmed with the new permanent-delete
+  // control. Historical "retired" accounts must not be silently purged.
+  const hardDeleteIds=[...new Set((snapshot.pendingHardDeleteCharacterIds||[]).map(String))]
+   .filter(id=>id&&!ids.has(id));
+  for(const id of hardDeleteIds){
+   const {error}=await u().from('hw_characters').delete().eq('id',id);
+   if(error)throw Error('永久删除人物 '+id+' 失败：'+error.message);
+   const check=await u().from('hw_characters').select('id').eq('id',id).maybeSingle();
+   if(check.error||check.data)throw Error('人物 '+id+' 的云端删除未通过验证');
+  }
+  if(hardDeleteIds.length)window.hwDevMarkCharactersHardDeleted?.(hardDeleteIds);
+  status(`✅ 云端发布完成：更新 ${chars.length} 位人物、${docPostRows.length} 条帖子或评论；${hardDeleteIds.length} 位确认删除的人物及关联记录已从数据库移除。无引用的图片/音频已进入物理清理队列，请以后台清理结果为准。`);
   // Fixed random identities are intentionally retained. They must never be
   // garbage-collected merely because no new comment used them this publish.
   if(migrationFirstPublish)localStorage.removeItem('hw-gh-migration-first-publish');
