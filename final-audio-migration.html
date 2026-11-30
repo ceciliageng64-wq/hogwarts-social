@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>GG · 最后一首音乐迁移</title><style>body{font:16px system-ui,-apple-system,sans-serif;background:#f6f7fb;color:#1d2939;max-width:680px;margin:45px auto;padding:16px}main{background:white;border-radius:20px;padding:30px;box-shadow:0 8px 32px #20305015}button{background:#2857a5;color:white;padding:13px 20px;border:0;border-radius:10px;font:inherit;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;background:#f1f4f9;border-radius:10px;padding:16px}a{color:#2857a5}</style></head><body><main><h2>GG · 完成最后一首音乐迁移</h2><p>管理员专用。仅处理音乐库中尚未迁移的 1 首音乐，原 Supabase 文件保留。先验证副本，再更改数据库地址。已迁移的其他文件不重复复制。</p><p id="identity">正在验证开发者身份…</p><button id="run" disabled>完成音乐迁移与验证</button><pre id="status">尚未开始。</pre><p><a href="./index.html">返回 GG 开发端</a></p></main><script src="./assets/js/vendor/supabase.2.119.0.js"></script><script src="./assets/js/cloud-client.js"></script><script>
+(function(){
+const H=window.HWCloud,button=document.getElementById('run'),status=document.getElementById('status'),identity=document.getElementById('identity');
+(async()=>{try{await H.ready;if(!H.user||!await H.isAdmin())throw Error('请先登录 GG 开发者账号');identity.textContent='管理员身份已验证，可以执行安全迁移。';button.disabled=false}catch(e){identity.textContent=e.message}})();
+button.onclick=async()=>{
+button.disabled=true;status.textContent='正在核对源音乐、复制并验证 ImageKit 文件…';
+try{
+const {data,error}=await H.client.functions.invoke('hw-imagekit-migrate',{body:{action:'finalize_music'}});
+if(error){let detail='';try{detail=JSON.stringify(await error.context?.clone?.().json())}catch{}throw Error(detail||error.message)}
+if(data?.error)throw Error(data.error+(data.detail?'：'+data.detail:''));
+if(!data?.completed)throw Error('未得到完成确认');
+status.textContent='✅ 最后一首音乐迁移完成，数据库地址已核实，原文件保留。';
+}catch(e){status.textContent='尚未完成：'+e.message+'。原文件不会被删除。';button.disabled=false}
+};
+})();
+</script></body></html>
