@@ -532,6 +532,45 @@ function capturePagePosition(){
  const anchor=candidates.find(el=>{const r=el.getBoundingClientRect();return r.bottom>0&&r.top<window.innerHeight;});
  return {view:state.view,postId:state.postId||'',scrollY:window.scrollY,anchorId:anchor?.dataset.postId||'',offset:anchor?anchor.getBoundingClientRect().top:0};
 }
+// Lightweight same-tab navigation snapshot. Only view metadata, never passwords,
+// authenticated records, post bodies or image/audio bytes.
+const hwClientViewKey='hw-client-view-v1';
+let hwClientBootRestoring=true,hwClientBootView=null,hwClientViewTimer=0,hwClientUserNavigated=false;
+function hwClientReadView(){
+ try{
+  const x=JSON.parse(sessionStorage.getItem(hwClientViewKey)||'null');
+  return x&&x.version===1&&typeof x.view==='string'?x:null;
+ }catch(e){return null}
+}
+function hwClientSaveView(){
+ const view=state.view==='messages'?'feed':state.view;
+ if(!['feed','post','profile','explore','bookmarks','unread'].includes(view))return;
+ const p=capturePagePosition();
+ const x={version:1,view,postId:state.postId||'',profileKind:state.profileKind,
+  profileId:state.profileId||'',profileTab:state.profileTab||'posts',
+  scrollY:p.scrollY,anchorId:p.anchorId,offset:p.offset,
+  savedAt:Date.now()};
+ try{sessionStorage.setItem(hwClientViewKey,JSON.stringify(x))}catch(e){}
+}
+function hwClientScheduleSaveView(){
+ if(hwClientBootRestoring)return;
+ clearTimeout(hwClientViewTimer);
+ hwClientViewTimer=setTimeout(hwClientSaveView,160);
+}
+function hwClientRestoreFirstViewport(){
+ if(!hwClientBootRestoring)return;
+ hwClientBootRestoring=false;
+ const saved=hwClientBootView;
+ if(!saved||hwClientUserNavigated)return;
+ const position={view:saved.view,scrollY:saved.scrollY||0,anchorId:saved.anchorId||'',offset:saved.offset||0};
+ restorePagePosition(position);
+ // Images and fonts may change card heights after first paint.
+ requestAnimationFrame(()=>restorePagePosition(position));
+}
+window.addEventListener('scroll',hwClientScheduleSaveView,{passive:true});
+window.addEventListener('pagehide',()=>{clearTimeout(hwClientViewTimer);hwClientBootRestoring=false;hwClientSaveView()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(hwClientViewTimer);hwClientBootRestoring=false;hwClientSaveView()}});
+document.addEventListener('click',()=>setTimeout(hwClientScheduleSaveView,0),true);
 function restorePagePosition(saved){
  if(!saved)return;
  requestAnimationFrame(()=>requestAnimationFrame(()=>{
@@ -2072,7 +2111,7 @@ async function hwRestorePublicCache(scope){
  }
  hwRootSnapshotReady=true;
  setNotice('');renderPublicTrends();
- if(!(state.editingProfile&&state.view==='profile'&&state.profileKind==='user'))renderPage();
+ if(!(state.editingProfile&&state.view==='profile'&&state.profileKind==='user')){renderPage();hwClientRestoreFirstViewport();}
 }
 async function loadPublic(silent=false){
  const scope=hwPublicScope();
@@ -2171,6 +2210,7 @@ async function loadPrivate(){
 }
 async function ensureSignedInReady(){if(!state.user)return false;if(state.myProfile)return true;try{state.myProfile=await H.ensureUserProfile();return true}catch(e){toast('建立个人资料失败：'+H.errMsg(e));return false}}
 function navigate(view,opts={}){
+ if(hwClientBootRestoring)hwClientUserNavigated=true;
  if(view==='messages')view='feed';
  if(view!=="post")hwUnreadReturn=false;
  // Capture only when leaving the feed for a post; opening replies inside a thread must not overwrite it.
@@ -2727,7 +2767,33 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
   navigator.serviceWorker.register('./hw-media-sw.js?v=imagekit-read-cutover-20261130',{updateViaCache:'none'}).catch(error=>console.warn('图片本地缓存不可用，使用浏览器默认缓存',error));
  },{once:true});
 }
-restoreHash();renderPage();loadPublic().then(()=>{
+// Restore the last open view before drawing; the existing IndexedDB snapshot
+// supplies its content, followed by a small cloud revision check.
+hwClientBootView=hwClientReadView();
+const hwClientHash=location.hash.replace(/^#/,'');
+if(!hwClientHash&&hwClientBootView&&Date.now()-hwClientBootView.savedAt<7*86400000){
+ const saved=hwClientBootView;
+ if(['feed','post','profile','explore','bookmarks','unread'].includes(saved.view)){
+  state.view=saved.view;
+  if(saved.view==='post'&&saved.postId)state.postId=saved.postId;
+  if(saved.view==='profile'&&saved.profileId&&['character','user'].includes(saved.profileKind)){
+   state.profileKind=saved.profileKind;state.profileId=saved.profileId;
+   state.profileTab=['posts','replies','media','likes'].includes(saved.profileTab)?saved.profileTab:'posts';
+  }
+ }
+}
+restoreHash();
+if(hwClientHash&&hwClientBootView){
+ const saved=hwClientBootView;
+ const same=state.view===saved.view&&(state.view!=='post'||state.postId===saved.postId)
+   &&(state.view!=='profile'||(state.profileKind===saved.profileKind&&state.profileId===saved.profileId));
+ if(!same)hwClientBootView=null;
+ else if(state.view==='profile')state.profileTab=['posts','replies','media','likes'].includes(saved.profileTab)?saved.profileTab:'posts';
+}
+if('scrollRestoration' in history)history.scrollRestoration='manual';
+renderPage();
+loadPublic().then(()=>{
+ hwClientRestoreFirstViewport();
  if(state.view==='post')return hwEnsureThread(state.postId);
  if(state.view==='profile')return hwEnsureProfilePosts(state.profileKind,state.profileId,state.profileTab||'posts');
  if(state.view==='bookmarks'||state.view==='unread')return hwEnsureAuxPosts(state.view);
