@@ -4658,6 +4658,77 @@ window.addEventListener('resize',()=>{if(!hwDevMentionMenu.hidden)hwDevMentionPo
 window.addEventListener('hw:dev-mentions-refresh',()=>hwDevMentionFetchPeople(true).catch(console.warn));
 hwDevMentionFetchPeople().catch(console.warn);
 
+// V43: unify developer home and selected-character profile navigation.
+// The last render wrapper wins over old template/home preview wrappers.
+function hwDevRenderCharacterProfile(){
+ if(state.clientMode!=='developer'||state.viewMode!=='profile')return;
+ hwDevFeedPage='local-profile';
+ hwCharNotice.shown=false;
+ renderShell();
+ $('feedContent').innerHTML=pvProfileHTML().replace(/<img\\b(?![^>]*\\bloading=)/gi,'<img loading="lazy" decoding="async"');
+ $('postHeader').textContent=pvOwner()?.name||'个人主页';
+ $('backArrow').innerHTML=icon('back','backicon');
+ pvFillControls();
+ const links=$('xNavLinks').querySelectorAll('.x-nav-link');
+ links.forEach((link,i)=>{
+  link.classList.toggle('active',i===5);
+  if(i===0||i===5){
+   link.dataset.pvNav=i===5?'profile':'thread';
+   link.setAttribute('role','button');link.tabIndex=0;
+   link.style.cursor='pointer';
+  }
+ });
+}
+const hwDevRenderBeforeProfileFix=render;
+render=function(){hwDevRenderBeforeProfileFix();hwDevRenderCharacterProfile()};
+const hwDevPreviewBeforeProfileFix=renderPreviewOnly;
+renderPreviewOnly=function(){hwDevPreviewBeforeProfileFix();hwDevRenderCharacterProfile()};
+function hwDevNavigateSelectedProfile(){
+ state.clientMode='developer';
+ if(!personById(state.profileSelected))pvEnsure();
+ state.viewMode='profile';state.profileTab='posts';state.hwSelectedPost=null;
+ hwDevFeedPage='local-profile';hwDevFeedFocus='';
+ hwCharNotice.shown=false;
+ render();persist();
+ $('previewZone')?.scrollTo?.({top:0,behavior:'instant'});
+}
+function hwDevNavigateHome(){
+ state.clientMode='developer';state.viewMode='thread';state.hwSelectedPost=null;
+ hwDevFeedPage='home';hwDevFeedFocus='';hwDevFeedExpanded='';
+ hwCharNotice.shown=false;
+ render();persist();
+ $('previewZone')?.scrollTo?.({top:0,behavior:'instant'});
+}
+// Handle these controls BEFORE historic click handlers that can re-open the home feed.
+document.addEventListener('click',e=>{
+ if(state.clientMode!=='developer')return;
+ const leftProfile=e.target.closest('#pvShowProfile,#pvProfileMode');
+ const leftHome=e.target.closest('#pvShowThread,#pvThreadMode');
+ const nav=e.target.closest('#xNavLinks .x-nav-link');
+ const links=nav?$('xNavLinks').querySelectorAll('.x-nav-link'):null;
+ const profileIcon=nav&&nav===links[5];
+ const homeIcon=nav&&nav===links[0];
+ const selectedAvatar=!!e.target.closest('#navUser');
+ if(leftProfile||profileIcon||selectedAvatar){
+  e.preventDefault();e.stopImmediatePropagation();
+  hwDevNavigateSelectedProfile();return;
+ }
+ if(leftHome||homeIcon){
+  e.preventDefault();e.stopImmediatePropagation();
+  hwDevNavigateHome();
+ }
+},true);
+document.addEventListener('keydown',e=>{
+ if(state.clientMode!=='developer'||!['Enter',' '].includes(e.key))return;
+ const nav=e.target.closest('#xNavLinks .x-nav-link');
+ if(!nav)return;
+ const links=$('xNavLinks').querySelectorAll('.x-nav-link');
+ if(nav===links[5]||nav===links[0]){
+  e.preventDefault();e.stopImmediatePropagation();
+  if(nav===links[5])hwDevNavigateSelectedProfile();else hwDevNavigateHome();
+ }
+},true);
+
 // V42: on the first developer load, land on the newest mixed home timeline.
 // Do not steal navigation after a real user interaction (editing stays reachable).
 let hwDevLandingInteracted=false,hwDevLandingApplied=false;
@@ -4668,7 +4739,7 @@ document.addEventListener('keydown',e=>{
  if(e.isTrusted)hwDevLandingInteracted=true;
 },true);
 function hwDevEnsureInitialHome(){
- if(hwDevLandingApplied||state.clientMode!=='developer')return;
+ if(hwDevLandingApplied||hwDevLandingInteracted||state.viewMode==='profile'||state.clientMode!=='developer')return;
  hwDevLandingApplied=true;
  hwDevFeedPage='home';
  hwDevFeedFocus='';
