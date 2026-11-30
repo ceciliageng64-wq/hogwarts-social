@@ -1752,7 +1752,7 @@ async function hwFetchPostsIncrementally(){
     .select('seq,post_id,operation').gt('seq',hwPostDeltaCursor)
     .order('seq',{ascending:true}).limit(121);
    if(error)throw error;
-   if(events?.length&&events.length<=120){
+   if(events?.length&&events.length<=120&&Number(events[0].seq)<=hwPostDeltaCursor+1){
     const ids=[...new Set(events.map(e=>String(e.post_id)).filter(Boolean))];
     let live=[];
     for(let i=0;i<ids.length;i+=50){
