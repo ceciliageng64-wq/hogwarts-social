@@ -181,6 +181,16 @@ $('hwIndependentMusicOpen')?.addEventListener('click',()=>{
  el.open=true;
  el.scrollIntoView({behavior:'smooth',block:'nearest'});
 });
+// Live music-cover/song updates arrive as tiny version notifications.
+let hwLibraryRefreshTimer=0;
+window.addEventListener('hw-dev-music-library-changed',()=>{
+ if(document.hidden||!H.user)return;
+ clearTimeout(hwLibraryRefreshTimer);
+ hwLibraryRefreshTimer=setTimeout(()=>reload(),1000);
+});
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&H.user)reload();
+});
 H.onAuth(()=>{if(H.user)reload();else $('hwLibraryItems').textContent='登录开发者账号后查看音乐库';});
 if(H.user)reload();
 })();
