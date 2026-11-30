@@ -2168,6 +2168,7 @@ function scheduleRefresh(){
  clearTimeout(refreshTimer);
  if(document.hidden){hwPublicRealtimeDirty=true;return}
  refreshTimer=setTimeout(()=>{
+  if(document.hidden){hwPublicRealtimeDirty=true;return}
   hwPublicRealtimeDirty=false;
   loadPublic(true).catch(error=>console.warn('公开动态同步失败',error));
  },1600);
