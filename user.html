@@ -1791,6 +1791,43 @@ async function hwAllPlayerProfiles(){
   if(batch.length<pageSize)return {data:rows,error:null};
  }
 }
+// Directory deltas: when a cached directory exists, download only updated
+// profiles. The compact id inventory also catches hard deletes reliably.
+// Falls back to the regular full fetch for cold caches or invalid timestamps.
+async function hwFetchDirectoryDelta(table,field){
+ const old=cache[field];
+ if(!hwPublicKnownGroups.has(field==='profiles'?'profiles':'characters')||
+    !Array.isArray(old)||!old.length||old.some(p=>!p?.id||!p.updated_at))
+  return table==='hw_profiles'?hwAllPlayerProfiles():await (async()=>{
+   const q=await C.from(table).select('*').order('name').limit(1000);
+   return {data:q.data,error:q.error};
+  })();
+ const dates=old.map(p=>Date.parse(p.updated_at));
+ const latest=Math.max(...dates);
+ if(!Number.isFinite(latest))return table==='hw_profiles'?hwAllPlayerProfiles():await (async()=>{
+  const q=await C.from(table).select('*').order('name').limit(1000);
+  return {data:q.data,error:q.error};
+ })();
+ // Read IDs and changed rows concurrently. Subtract 2s from the watermark
+ // to cover timestamp rounding and concurrent edits around the last snapshot.
+ const [inventory,updates]=await Promise.all([
+  C.from(table).select('id').limit(10000),
+  C.from(table).select('*').gte('updated_at',new Date(latest-2000).toISOString()).limit(10000)
+ ]);
+ if(inventory.error||updates.error)return {data:null,error:inventory.error||updates.error};
+ const ids=new Set((inventory.data||[]).map(p=>String(p.id)));
+ if(ids.size>=10000||(updates.data||[]).length>=10000)
+  return {data:null,error:new Error('人物目录超出安全增量查询上限')};
+ const merged=new Map(old.filter(p=>ids.has(String(p.id))).map(p=>[String(p.id),p]));
+ for(const p of updates.data||[])if(ids.has(String(p.id)))merged.set(String(p.id),p);
+ // If an ID is newly created with an unusually old timestamp, force full
+ // reconciliation instead of presenting an incomplete directory.
+ if(merged.size!==ids.size)return table==='hw_profiles'?hwAllPlayerProfiles():await (async()=>{
+  const q=await C.from(table).select('*').order('name').limit(1000);
+  return {data:q.data,error:q.error};
+ })();
+ return {data:[...merged.values()],error:null};
+}
 let hwDirectoryRefreshing=false;
 async function hwRefreshPublicDirectory(sharedVersions=null){
  if(!C||hwDirectoryRefreshing||document.hidden)return;
@@ -1799,7 +1836,7 @@ async function hwRefreshPublicDirectory(sharedVersions=null){
   if(hwPublicLoading)return;
   const versions=sharedVersions||await hwReadPublicVersions();
   if(hwPublicKnownGroups.has('profiles')&&hwPublicVersions.profiles===versions.profiles)return;
-  const res=await hwAllPlayerProfiles();
+  const res=await hwFetchDirectoryDelta('hw_profiles','profiles');
   if(res.error)throw res.error;
   const profiles=res.data||[];
   hwPublicKnownGroups.add('profiles');hwPublicVersions.profiles=versions.profiles;
@@ -2034,7 +2071,15 @@ async function hwFetchPostsIncrementally(){
     for(const row of live)next.set(String(row.id),row);
     hwPostDeltaCursor=Number(events.at(-1).seq);
     // Small server-side aggregates keep reply badges accurate even when comments aren't loaded.
-    void hwRefreshReplyTotals([...next.values()].filter(p=>!p.parent_id));
+    // Only recount roots affected by this delta, not every cached historical post.
+    const changedRoots=new Map();
+    for(const post of [...cache.posts,...live]){
+     if(ids.includes(String(post.id))){
+      const root=post.parent_id?next.get(String(post.parent_id)):post;
+      if(root&&!root.parent_id)changedRoots.set(String(root.id),root);
+     }
+    }
+    if(changedRoots.size)void hwRefreshReplyTotals([...changedRoots.values()]);
     hwPostDeltaLastMode='delta';
     return {posts:[...next.values()]};
    }
@@ -2102,8 +2147,8 @@ async function hwFetchSocialOptimized(remoteVersion=null){
 async function hwFetchPublicGroup(group,remoteVersion=null){
  let r;
  if(group==='posts')return hwFetchPostsIncrementally();
- if(group==='characters'){r=await C.from('hw_characters').select('*').order('name').limit(1000);if(r.error)throw r.error;return {characters:r.data||[]}}
- if(group==='profiles'){r=await hwAllPlayerProfiles();if(r.error)throw r.error;return {profiles:r.data||[]}}
+ if(group==='characters'){r=await hwFetchDirectoryDelta('hw_characters','characters');if(r.error)throw r.error;return {characters:r.data||[]}}
+ if(group==='profiles'){r=await hwFetchDirectoryDelta('hw_profiles','profiles');if(r.error)throw r.error;return {profiles:r.data||[]}}
  if(group==='social')return hwFetchSocialOptimized(remoteVersion);
  if(group==='settings'){
   // One compact response replaces three REST requests for the same settings revision.
