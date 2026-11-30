@@ -2305,8 +2305,22 @@ function scheduleRefresh(){
   loadPublic(true).catch(error=>console.warn('公开动态同步失败',error));
  },900);
 }
+// A hidden tab eventually pauses public Realtime fan-out entirely.
+// Short app-switches do not cause expensive reconnect churn.
+let hwRealtimePauseTimer=0;
 document.addEventListener('visibilitychange',()=>{
- if(!document.hidden&&hwPublicRealtimeDirty)scheduleRefresh();
+ clearTimeout(hwRealtimePauseTimer);
+ if(document.hidden){
+  hwRealtimePauseTimer=setTimeout(()=>{
+   if(document.hidden&&publicChannel){
+    C.removeChannel(publicChannel);publicChannel=null;
+    hwPublicRealtimeDirty=true;
+   }
+  },60000);
+ }else{
+  if(!publicChannel)subscribe();
+  if(hwPublicRealtimeDirty)scheduleRefresh();
+ }
 });
 
 let hwFollowsRefreshing=false;
