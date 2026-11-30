@@ -782,7 +782,7 @@ async function publish(){
   // Preserve their author identities in the cloud without modifying the V26 directory.
   for(const lang of ['zh','en']){
     const doc=snapshot.drafts?.[lang]||{};
-    const extras=[doc.post,...(doc.replies||[]),...(doc.quotes||[])].filter(Boolean);
+    const extras=doc.post?.hwFeedDeleted?[]:[doc.post,...(doc.replies||[]),...(doc.quotes||[])].filter(Boolean);
     for(const bank of [snapshot.profilePosts?.[lang]||{},snapshot.profileReposts?.[lang]||{}])for(const by of Object.values(bank)){extras.push(...(by||[]));for(const post of by||[])extras.push(...(post.hwThread?.replies||[]),...(post.hwThread?.quotes||[]));}
     for(const row of extras){
       if(!row?.handle||personIdByPost(row,people))continue;
@@ -840,7 +840,7 @@ async function publish(){
    docPostRows.push({id,source_key:id,author_kind:'character',character_id:authorId,user_id:null,parent_id:parentId,quote_id:quoteId,body:String(src.text||'').slice(0,12000),image_url:await cloudImage(src.media),language:lang,metrics,created_at:legacyCreatedAt(src.time,old?.created_at),story_at:src.hwStoryAt||old?.story_at||null,hwTimeEdited:!!old&&String(src.time||'').trim()!==String(old.metrics?.time_label||'').trim(),published_at:old?.published_at||new Date().toISOString()});
   }
   // main posts first: comment foreign keys rely on them
-  for(const lang of ['zh','en']){const doc=snapshot.drafts?.[lang];if(!doc?.post)continue;const charId=personIdByPost(doc.post,people);await createPost(doc.post,lang,lang+':main',charId,null)}
+  for(const lang of ['zh','en']){const doc=snapshot.drafts?.[lang];if(!doc?.post||doc.post.hwFeedDeleted)continue;const charId=personIdByPost(doc.post,people);await createPost(doc.post,lang,lang+':main',charId,null)}
   status('准备主页动态和评论…');
   for(const lang of ['zh','en']){
    for(const [personId,rows] of Object.entries(snapshot.profilePosts?.[lang]||{})){
@@ -854,7 +854,7 @@ async function publish(){
    for(const [idx,post] of (rows||[]).entries())await createPost(post,lang,`${lang}:repost:${personId}:${post.id||idx}`,personId,null);
   }}
   for(const lang of ['zh','en']){
-   const doc=snapshot.drafts?.[lang];if(!doc)continue;const source=doc.replies||[];
+   const doc=snapshot.drafts?.[lang];if(!doc||doc.post?.hwFeedDeleted)continue;const source=doc.replies||[];
    const byId=new Map(source.map(r=>[String(r.id),r]));const emitted=new Set();
    async function emit(r,stack=new Set()){
     const key=String(r.id);if(emitted.has(key)||stack.has(key))return;stack.add(key);
