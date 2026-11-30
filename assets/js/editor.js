@@ -633,7 +633,13 @@ function v16QuoteEditorHTML(q){
 }
 function quoteHTML(q){q=quotePreview(q);const v16Editing=editingQuoteId===q.id&&!!quoteDraft;const original={...previewProfile(d().post),text:previewMentionText(d().post.text)};return `<article class="x-quote" data-quote-id="${esc(q.id)}">${av(q,'sm')}<div class="x-reply-body"><div class="x-reply-head"><strong>${esc(q.name)}</strong>${verified(q.verified,q.badgeType)}<span class="time">${esc(tag(q.handle))} · ${esc(q.time)}</span><button type="button" class="quote-edit-preview" data-v18-quote-random="all" data-id="${esc(q.id)}" title="${state.lang==='zh'?'随机五项数值':'Randomize counts'}" aria-label="${state.lang==='zh'?'随机五项数值':'Randomize counts'}">🎲</button><button type="button" class="quote-edit-preview" data-quick-action="editquote" data-id="${esc(q.id)}" aria-label="${esc(T('quoteEdit'))}" title="${esc(T('quoteEdit'))}">✎</button><button type="button" class="x-delete-preview" data-quick-action="deletequote" data-id="${esc(q.id)}" aria-label="${esc(T('removeTrend'))}">${icon('trash','',15)}</button><span class="x-more">···</span></div><div class="quote-repost-label">${icon('repeat','',14)} ${esc(T('quoteBy'))}</div><div class="x-quote-main-text" data-v16-quote-edit="${esc(q.id)}" title="${state.lang==='zh'?'点击编辑引用转发':'Click to edit quote repost'}" tabindex="0" role="button">${inlineMentions(q.text)}</div>${v16Editing?v16QuoteEditorHTML(q):''}<div class="quote-inner"><div class="quote-inner-head">${esc(original.name)} <span>${esc(tag(original.handle))}</span></div><div class="quote-inner-text">${inlineMentions(original.text)}</div></div><div class="quote-actions"><span>${icon('comment')} ${esc(q.replies||'0')}</span><span>${icon('repeat')} ${esc(q.reposts||'0')}</span><span>${icon('heart')} ${esc(q.likes||'0')}</span><span>${icon('views')} ${esc(q.views||'0')}</span><span>${icon('bookmark')} ${esc(q.bookmarks||'0')}</span></div></div></article>`}
 function quoteSectionHTML(){return quoteList().length?`<div class="quote-section-heading">${esc(T('quoteSection'))} · ${quoteList().length}</div>`+quoteList().map(q=>quoteHTML(q)).join(''):''}
-function renderPreviewOnly(){renderShell();$('feedContent').innerHTML=mainPost()+`<div class="x-compose">${av(viewerPerson(),'sm')}<span class="placeholder">${esc(T('compose'))}</span><button class="compose-post-button" type="button">${esc(T('reply'))}</button></div>`+orderedReplies().map(({r,depth})=>replyHTML(r,depth)).join('')+quoteSectionHTML()+`<div class="x-bottom">${esc(T('showMore'))}</div>`+(lastDeleted&&lastDeleted.lang===state.lang?`<div class="x-undo-delete"><span>${esc(T('deletedUndoHint'))}</span><button type="button" data-quick-action="undoDelete">${esc(T('undoDelete'))}</button></div>`:'')}
+function renderPreviewOnly(){
+ if(hwActualDraft().post.hwFeedDeleted&&!state.hwSelectedPost){
+  renderShell();
+  $('feedContent').innerHTML='<div class="u23-empty" style="padding:32px 20px;text-align:center">请选择首页中的正式帖子进行编辑。初始示例帖已永久停用。</div>';
+  return;
+ }
+ renderShell();$('feedContent').innerHTML=mainPost()+`<div class="x-compose">${av(viewerPerson(),'sm')}<span class="placeholder">${esc(T('compose'))}</span><button class="compose-post-button" type="button">${esc(T('reply'))}</button></div>`+orderedReplies().map(({r,depth})=>replyHTML(r,depth)).join('')+quoteSectionHTML()+`<div class="x-bottom">${esc(T('showMore'))}</div>`+(lastDeleted&&lastDeleted.lang===state.lang?`<div class="x-undo-delete"><span>${esc(T('deletedUndoHint'))}</span><button type="button" data-quick-action="undoDelete">${esc(T('undoDelete'))}</button></div>`:'')}
 function render(){if(state.viewMode==='dm')state.viewMode='thread';if(state.userNav==='messages')state.userNav='home';let p=d().post;document.body.classList.toggle('theme-dark',state.theme==='dark');document.body.classList.toggle('brand-hidden',state.hideBrand);document.documentElement.lang=state.lang==='zh'?'zh-CN':'en';document.querySelector('meta[name="theme-color"]').content=state.theme==='dark'?'#000000':'#ffffff';document.querySelectorAll('[data-i18n]').forEach(n=>n.textContent=T(n.dataset.i18n));document.querySelectorAll('[data-lang]').forEach(b=>b.classList.toggle('active',b.dataset.lang===state.lang));document.querySelectorAll('[data-theme]').forEach(b=>b.classList.toggle('active',b.dataset.theme===state.theme));$('brandToggleText').textContent=T(state.hideBrand?'brandShow':'brandHide');$('brandToggle').classList.toggle('on',state.hideBrand);$('editorToggle').textContent=T($('workspace').classList.contains('editor-closed')?'showEditor':'hideEditor');$('postHeader').textContent=T('post');$('backArrow').innerHTML=icon('back','backicon');renderPreviewOnly();
  $('postAvatarThumb').hidden=!p.avatar;if(p.avatar)$('postAvatarThumb').src=p.avatar;$('postMediaThumb').hidden=!p.media;if(p.media)$('postMediaThumb').src=p.media;
  $('replyAvatarThumb').hidden=!replyAvatar;if(replyAvatar)$('replyAvatarThumb').src=replyAvatar;$('replyMediaThumb').hidden=!replyMedia;if(replyMedia)$('replyMediaThumb').src=replyMedia;
@@ -3321,7 +3327,7 @@ QUOTE_BANK.zh.daily.push('转发留档：猫头鹰今天终于找对门了');
 
 /* V35: all posts use the original Adrian post editor and comment generator. */
 function hwPostOptions(){
- const list=[{value:'main',label:'⭐ 初始主帖 · '+String(hwActualDraft().post.name||'阿德里安')+' · '+String(hwActualDraft().post.text||'').slice(0,35)}];
+ const list=[];
  for(const [owner,posts] of Object.entries(state.profilePosts?.[state.lang]||{})){
   const person=personById(owner);if(!person||!Array.isArray(posts))continue;
   for(const post of posts){if(!post?.id)continue;list.push({value:owner+'::'+post.id,label:(person.name||post.name||'人物')+' · '+String(post.text||'[图片]').replace(/\s+/g,' ').slice(0,48)})}
@@ -3414,6 +3420,18 @@ window.hw38EditorInspection=()=>({selected:state.hwSelectedPost||null,post:hwEdi
 
 const hwPrevPersist=persist;
 persist=function(){hwPrevPersist();};
+// The former Adrian starter thread is retired forever. Keep the author's other posts.
+function hwRetireInitialTemplateForever(){
+ for(const lg of ['zh','en']){
+  const draft=state.drafts?.[lg];if(!draft?.post)continue;
+  const post=draft.post;
+  post.hwFeedDeleted=true;
+  post.text='';post.media='';post.audio_url='';
+  post.replies='0';post.likes='0';post.reposts='0';post.views='0';post.bookmarks='0';
+  draft.replies=[];draft.quotes=[];
+ }
+ if(!state.hwSelectedPost)state.viewMode='thread';
+}
 // Recover only a recognizably intact V39.9 Adrian template accidentally relabeled
 // by switching the main editor's author. Never reset text, counts, comments or media.
 function hwRepairSwappedAdrianTemplate(){
@@ -3431,8 +3449,9 @@ function hwRepairSwappedAdrianTemplate(){
   main.badgeType=owner?.badgeType||'blue';
  }
 }
-(async function init(){try{database=await connectDB()}catch{}let prev=database?await loadDB():null;if(!prev){try{prev=JSON.parse(localStorage.getItem('x-post-template-editor-v2')||'null')}catch{}}if(prev?.drafts?.zh?.post&&prev?.drafts?.en?.post){state={lang:prev.lang==='en'?'en':'zh',theme:prev.theme==='dark'?'dark':'light',hideBrand:!!prev.hideBrand,avatarPreset:safeAvatarPreset(prev.avatarPreset),people:Array.isArray(prev.people)?prev.people.map(safePerson).filter(Boolean):[],avatarLibrary:safeAssetList(prev.avatarLibrary,HW_LIBRARY_IMAGE_LIMIT),avatarClaims:prev.avatarClaims&&typeof prev.avatarClaims==='object'&&!Array.isArray(prev.avatarClaims)?{...prev.avatarClaims}:{},mediaLibrary:safeAssetList(prev.mediaLibrary,HW_LIBRARY_IMAGE_LIMIT),commentLibrary:safeTextList(prev.commentLibrary),mediaChance:[0,.15,.30,.50,.75].includes(Number(prev.mediaChance))?Number(prev.mediaChance):.30,repeatChance:Number.isFinite(Number(prev.repeatChance))?Math.max(0,Math.min(.30,Number(prev.repeatChance))):.20,viewerId:String(prev.viewerId||'sample_my_account'),samplePeopleLoaded:!!prev.samplePeopleLoaded,officialVerifiedV12:!!prev.officialVerifiedV12,drafts:prev.drafts,viewMode:prev.viewMode,profileSelected:prev.profileSelected,profilePages:prev.profilePages||{},profilePosts:prev.profilePosts||{zh:{},en:{}},profileLikes:prev.profileLikes||{zh:{},en:{}},profileReposts:prev.profileReposts||{zh:{},en:{}},userComments:prev.userComments||{zh:{},en:{}},userBookmarks:prev.userBookmarks||{zh:[],en:[]},userReplyLikes:prev.userReplyLikes||{zh:[],en:[]},userAccountId:prev.userAccountId||'sample_my_account',userLocalAvatar:prev.userLocalAvatar??null,userLocalAvatarBase:prev.userLocalAvatarBase||'',userFollowing:Array.isArray(prev.userFollowing)?prev.userFollowing:[],u26Notice:!!prev.u26Notice,u23DmOwnerMigrated:!!prev.u23DmOwnerMigrated,deletedPeopleHandles:Array.isArray(prev.deletedPeopleHandles)?prev.deletedPeopleHandles:[],hwV40WeasleyRetirementDone:!!prev.hwV40WeasleyRetirementDone,clientMode:prev.clientMode||'developer',userNav:prev.userNav||'home',userViewedId:prev.userViewedId||'',userFocus:prev.userFocus||'',userProfileTab:prev.userProfileTab||'posts',profileTab:prev.profileTab,dmThreads:Array.isArray(prev.dmThreads)?prev.dmThreads:[],dmSelected:prev.dmSelected||"",dmFilter:prev.dmFilter||"all",dmSeeded:!!prev.dmSeeded}}hwRepairSwappedAdrianTemplate();for(const lg of ['zh','en'])inferReplyParents(state.drafts[lg].replies,state.drafts[lg].post.handle);if(!state.samplePeopleLoaded)mergeSamplePeople();hwV40ApplyRetiredCast();upgradeLegacySampleNames();upgradeOfficialNames();ensureOfficialVerified();if(!personByHandle('my_account')){const p=samplePeople()[0];state.people.unshift(p)}reconcileAvatarClaims();if(document.documentElement.dataset.u23ViewerOnly==='true'){state.clientMode='user';state.viewMode='thread';state.userNav=state.userNav||'home';}if(innerWidth<=870)$('workspace').classList.add('editor-closed');v26InitState();v26SyncMirrors();// Restore authoring data, but never restore a stale post-detail as the
+(async function init(){try{database=await connectDB()}catch{}let prev=database?await loadDB():null;if(!prev){try{prev=JSON.parse(localStorage.getItem('x-post-template-editor-v2')||'null')}catch{}}if(prev?.drafts?.zh?.post&&prev?.drafts?.en?.post){state={lang:prev.lang==='en'?'en':'zh',theme:prev.theme==='dark'?'dark':'light',hideBrand:!!prev.hideBrand,avatarPreset:safeAvatarPreset(prev.avatarPreset),people:Array.isArray(prev.people)?prev.people.map(safePerson).filter(Boolean):[],avatarLibrary:safeAssetList(prev.avatarLibrary,HW_LIBRARY_IMAGE_LIMIT),avatarClaims:prev.avatarClaims&&typeof prev.avatarClaims==='object'&&!Array.isArray(prev.avatarClaims)?{...prev.avatarClaims}:{},mediaLibrary:safeAssetList(prev.mediaLibrary,HW_LIBRARY_IMAGE_LIMIT),commentLibrary:safeTextList(prev.commentLibrary),mediaChance:[0,.15,.30,.50,.75].includes(Number(prev.mediaChance))?Number(prev.mediaChance):.30,repeatChance:Number.isFinite(Number(prev.repeatChance))?Math.max(0,Math.min(.30,Number(prev.repeatChance))):.20,viewerId:String(prev.viewerId||'sample_my_account'),samplePeopleLoaded:!!prev.samplePeopleLoaded,officialVerifiedV12:!!prev.officialVerifiedV12,drafts:prev.drafts,viewMode:prev.viewMode,profileSelected:prev.profileSelected,profilePages:prev.profilePages||{},profilePosts:prev.profilePosts||{zh:{},en:{}},profileLikes:prev.profileLikes||{zh:{},en:{}},profileReposts:prev.profileReposts||{zh:{},en:{}},userComments:prev.userComments||{zh:{},en:{}},userBookmarks:prev.userBookmarks||{zh:[],en:[]},userReplyLikes:prev.userReplyLikes||{zh:[],en:[]},userAccountId:prev.userAccountId||'sample_my_account',userLocalAvatar:prev.userLocalAvatar??null,userLocalAvatarBase:prev.userLocalAvatarBase||'',userFollowing:Array.isArray(prev.userFollowing)?prev.userFollowing:[],u26Notice:!!prev.u26Notice,u23DmOwnerMigrated:!!prev.u23DmOwnerMigrated,deletedPeopleHandles:Array.isArray(prev.deletedPeopleHandles)?prev.deletedPeopleHandles:[],hwV40WeasleyRetirementDone:!!prev.hwV40WeasleyRetirementDone,clientMode:prev.clientMode||'developer',userNav:prev.userNav||'home',userViewedId:prev.userViewedId||'',userFocus:prev.userFocus||'',userProfileTab:prev.userProfileTab||'posts',profileTab:prev.profileTab,dmThreads:Array.isArray(prev.dmThreads)?prev.dmThreads:[],dmSelected:prev.dmSelected||"",dmFilter:prev.dmFilter||"all",dmSeeded:!!prev.dmSeeded}}hwRetireInitialTemplateForever();for(const lg of ['zh','en'])inferReplyParents(state.drafts[lg].replies,state.drafts[lg].post.handle);if(!state.samplePeopleLoaded)mergeSamplePeople();hwV40ApplyRetiredCast();upgradeLegacySampleNames();upgradeOfficialNames();ensureOfficialVerified();if(!personByHandle('my_account')){const p=samplePeople()[0];state.people.unshift(p)}reconcileAvatarClaims();if(document.documentElement.dataset.u23ViewerOnly==='true'){state.clientMode='user';state.viewMode='thread';state.userNav=state.userNav||'home';}if(innerWidth<=870)$('workspace').classList.add('editor-closed');v26InitState();v26SyncMirrors();// Restore authoring data, but never restore a stale post-detail as the
  // developer landing page. Leave player view and all saved drafts untouched.
+ if(!document.documentElement.dataset.u23ViewerOnly||document.documentElement.dataset.u23ViewerOnly!=='true')state.clientMode='developer';
  if(state.clientMode==='developer'){
   hwDevFeedPage='home';
   hwDevFeedFocus='';
@@ -3448,8 +3467,11 @@ let hwDevFeedPage='home', hwDevFeedFocus='', hwDevFeedExpanded='', hwDevLastDele
 const hwDevPrevRender=render;
 window.addEventListener('hw-dev-cloud-refreshed',()=>{if(state.clientMode!=='developer')return;if(['home','player-profile'].includes(hwDevFeedPage))render();else if(!hwDevFeedPage)hwDevMusicRefreshGallery();});
 function hwDevFeedEdit(ref){
+  if(!ref||ref.type==='main'){
+   hwDevFeedPage='home';hwDevFeedFocus='';render();return;
+  }
   hwDevFeedPage='';
-  if(!ref||ref.type==='main'){hwChoosePost(null);}
+  if(false){hwChoosePost(null);}
   else {
     const parts=String(ref.key).split(':');
     if(parts.length===3)hwChoosePost({lang:state.lang,kind:ref.type==='repost'?'repost':'post',owner:parts[1],id:parts[2]});
@@ -3654,7 +3676,7 @@ function hwDevFeedCommentPanel(ref,full=false){
 // even if the editing workbench currently targets a different person's post.
 const hwDevOldRefs=u23Refs;
 u23Refs=function(){
-  const refs=hwDevOldRefs();
+  const refs=hwDevOldRefs().filter(ref=>ref.type!=='main');
   const index=refs.findIndex(ref=>ref.type==='main');
   const actualMain=hwActualDraft().post;
   if(index>=0){
@@ -4612,7 +4634,7 @@ document.addEventListener('keydown',e=>{
  if(e.isTrusted)hwDevLandingInteracted=true;
 },true);
 function hwDevEnsureInitialHome(){
- if(hwDevLandingApplied||hwDevLandingInteracted||state.clientMode!=='developer')return;
+ if(hwDevLandingApplied||state.clientMode!=='developer')return;
  hwDevLandingApplied=true;
  hwDevFeedPage='home';
  hwDevFeedFocus='';
