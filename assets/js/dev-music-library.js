@@ -60,15 +60,18 @@ async function upload(file){
  submitting=true;
  for(const id of ['hwLibraryGeneralUpload','hwLibraryChristmasUpload'])$(id).disabled=true;
  const path='admin/'+H.user.id+'/'+crypto.randomUUID()+'.mp3';
- let uploaded=false,committed=false;
+ let uploaded=false,committed=false,legacyAudio=false;
  try{
   status('正在上传 '+file.name+'，请勿关闭页面…');
-  const result=await getClient().storage.from('hw-audio').upload(path,file,{
-   contentType:'audio/mpeg',cacheControl:'3600',upsert:false
-  });
-  if(result.error)throw result.error;
-  uploaded=true;
-  const audioUrl=getClient().storage.from('hw-audio').getPublicUrl(path).data.publicUrl;
+  let audioUrl=await window.HWImageKitMedia?.uploadMusic(getClient(),file);
+  if(!audioUrl){
+   const result=await getClient().storage.from('hw-audio').upload(path,file,{
+    contentType:'audio/mpeg',cacheControl:'3600',upsert:false
+   });
+   if(result.error)throw result.error;
+   uploaded=true;legacyAudio=true;
+   audioUrl=getClient().storage.from('hw-audio').getPublicUrl(path).data.publicUrl;
+  }
   status('MP3 已上传，正在写入独立音乐库…');
   const coverUrl=cover?await H.uploadPublic(cover,'admin'):null;
   const {data,error}=await getClient().from('hw_music_library').insert({
@@ -82,7 +85,7 @@ async function upload(file){
   $('hwLibraryAudioFile').value='';
   await reload();
  }catch(e){
-  if(uploaded&&!committed){
+  if(legacyAudio&&uploaded&&!committed){
    try{await getClient().storage.from('hw-audio').remove([path]);}
    catch(cleanupError){console.warn('未发布音频清理失败',cleanupError);}
   }
