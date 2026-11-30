@@ -564,8 +564,17 @@ function inferReplyParents(list,postHandle){
   const known=new Set(list.map(r=>r.id));
   list.forEach((r,i)=>{if(known.has(r.parentId)&&r.parentId!==r.id)return;if(r.unthreaded){r.parentId='';return;}const target=lower(r.replyTo);if(!target||target===lower(postHandle)){r.parentId='';return;}for(let j=i-1;j>=0;j--){if(lower(list[j].handle)===target&&list[j].id!==r.id){r.parentId=list[j].id;break}}});return list;
 }
-function createDraft(lang){let zh=lang==='zh', rs=zh?zhReplies:enReplies;return{trends:defaultTrends(lang),commentTheme:'auto',quotes:[],post:{name:zh?'阿德里安·普赛':'Adrian Pucey',handle:'pucey7',text:zh?'要拿到大结果了朋友们。':'Big news coming, friends.',time:zh?'23:16 · 11月22日':'11:16 PM · Nov 22',reposts:'37',likes:'528',replies:'124',views:'2.8万',bookmarks:'793',avatar:'',media:'',verified:false},replies:inferReplyParents(rs.map((r,i)=>({id:'r'+(i+1),avatar:'',media:'',bookmarks:'0',...r})),zh?'pucey7':'pucey7')}}
+function hwArchivedExampleDraft(lang){let zh=lang==='zh', rs=zh?zhReplies:enReplies;return{trends:defaultTrends(lang),commentTheme:'auto',quotes:[],post:{name:zh?'阿德里安·普赛':'Adrian Pucey',handle:'pucey7',text:zh?'要拿到大结果了朋友们。':'Big news coming, friends.',time:zh?'23:16 · 11月22日':'11:16 PM · Nov 22',reposts:'37',likes:'528',replies:'124',views:'2.8万',bookmarks:'793',avatar:'',media:'',verified:false},replies:inferReplyParents(rs.map((r,i)=>({id:'r'+(i+1),avatar:'',media:'',bookmarks:'0',...r})),zh?'pucey7':'pucey7')}}
 
+// Never generate the retired starter thread on a clean browser/device.
+function createDraft(lang){
+ const draft=hwArchivedExampleDraft(lang);
+ draft.post.hwFeedDeleted=true;
+ draft.post.text='';draft.post.media='';
+ draft.post.likes='0';draft.post.reposts='0';draft.post.replies='0';draft.post.views='0';draft.post.bookmarks='0';
+ draft.replies=[];draft.quotes=[];
+ return draft;
+}
 Object.assign(I.zh,{randomAvatarEditTitle:'编辑路人头像',randomAvatarEditHelp:'点击头像库图片可以更换，点「释放」能解除占用，让原网友恢复默认头像。修改会同步到帖子与另一语言草稿。',randomAvatarReset:'恢复默认头像',randomAvatarAssigned:'专属 @',randomAvatarAvailable:'可分配',randomAvatarEmpty:'头像库为空，可以先上传图片，或者直接在这里上传。',randomAvatarConflict:'这张头像已经属于其他网友，请选择另一张',randomAvatarUpdated:'已同步该网友的头像',randomAvatarEditTip:'点击随机网友头像可编辑'});
 Object.assign(I.en,{randomAvatarEditTitle:'Edit commenter avatar',randomAvatarEditHelp:'Choose, upload, or release an assigned avatar. Releasing resets its owner to the default, updates the thread in both drafts, and returns the image to the pool.',randomAvatarReset:'Use default avatar',randomAvatarAssigned:'Reserved for @',randomAvatarAvailable:'Available',randomAvatarEmpty:'No saved avatars. Upload one here or add images to the library.',randomAvatarConflict:'This avatar belongs to another account. Choose a different image.',randomAvatarUpdated:'Avatar updated everywhere',randomAvatarEditTip:'Click a generated account avatar to edit'});
 Object.assign(I.zh,{avatarRelease:'释放',avatarReleased:'头像已释放，原账号已恢复默认头像',avatarReleaseNote:'释放后这张图可以重新随机分配；原账号的全部评论与引用同步恢复默认头像。',repeatRateLabel:'重复网友概率（0–30%）',repeatRateHelp:'已分配图库头像的网友，在少量重复中出现的权重更高。',inlineEditHint:'点击文字即可就地修改',inlineEditConfirm:'确认修改',inlineEditCancel:'取消',inlineEditTip:'按 Ctrl + Enter 保存，Esc 取消',inlineEditEmpty:'评论不能清空（附带图片时允许）'});
@@ -3451,7 +3460,7 @@ function hwRepairSwappedAdrianTemplate(){
 }
 (async function init(){try{database=await connectDB()}catch{}let prev=database?await loadDB():null;if(!prev){try{prev=JSON.parse(localStorage.getItem('x-post-template-editor-v2')||'null')}catch{}}if(prev?.drafts?.zh?.post&&prev?.drafts?.en?.post){state={lang:prev.lang==='en'?'en':'zh',theme:prev.theme==='dark'?'dark':'light',hideBrand:!!prev.hideBrand,avatarPreset:safeAvatarPreset(prev.avatarPreset),people:Array.isArray(prev.people)?prev.people.map(safePerson).filter(Boolean):[],avatarLibrary:safeAssetList(prev.avatarLibrary,HW_LIBRARY_IMAGE_LIMIT),avatarClaims:prev.avatarClaims&&typeof prev.avatarClaims==='object'&&!Array.isArray(prev.avatarClaims)?{...prev.avatarClaims}:{},mediaLibrary:safeAssetList(prev.mediaLibrary,HW_LIBRARY_IMAGE_LIMIT),commentLibrary:safeTextList(prev.commentLibrary),mediaChance:[0,.15,.30,.50,.75].includes(Number(prev.mediaChance))?Number(prev.mediaChance):.30,repeatChance:Number.isFinite(Number(prev.repeatChance))?Math.max(0,Math.min(.30,Number(prev.repeatChance))):.20,viewerId:String(prev.viewerId||'sample_my_account'),samplePeopleLoaded:!!prev.samplePeopleLoaded,officialVerifiedV12:!!prev.officialVerifiedV12,drafts:prev.drafts,viewMode:prev.viewMode,profileSelected:prev.profileSelected,profilePages:prev.profilePages||{},profilePosts:prev.profilePosts||{zh:{},en:{}},profileLikes:prev.profileLikes||{zh:{},en:{}},profileReposts:prev.profileReposts||{zh:{},en:{}},userComments:prev.userComments||{zh:{},en:{}},userBookmarks:prev.userBookmarks||{zh:[],en:[]},userReplyLikes:prev.userReplyLikes||{zh:[],en:[]},userAccountId:prev.userAccountId||'sample_my_account',userLocalAvatar:prev.userLocalAvatar??null,userLocalAvatarBase:prev.userLocalAvatarBase||'',userFollowing:Array.isArray(prev.userFollowing)?prev.userFollowing:[],u26Notice:!!prev.u26Notice,u23DmOwnerMigrated:!!prev.u23DmOwnerMigrated,deletedPeopleHandles:Array.isArray(prev.deletedPeopleHandles)?prev.deletedPeopleHandles:[],hwV40WeasleyRetirementDone:!!prev.hwV40WeasleyRetirementDone,clientMode:prev.clientMode||'developer',userNav:prev.userNav||'home',userViewedId:prev.userViewedId||'',userFocus:prev.userFocus||'',userProfileTab:prev.userProfileTab||'posts',profileTab:prev.profileTab,dmThreads:Array.isArray(prev.dmThreads)?prev.dmThreads:[],dmSelected:prev.dmSelected||"",dmFilter:prev.dmFilter||"all",dmSeeded:!!prev.dmSeeded}}hwRetireInitialTemplateForever();for(const lg of ['zh','en'])inferReplyParents(state.drafts[lg].replies,state.drafts[lg].post.handle);if(!state.samplePeopleLoaded)mergeSamplePeople();hwV40ApplyRetiredCast();upgradeLegacySampleNames();upgradeOfficialNames();ensureOfficialVerified();if(!personByHandle('my_account')){const p=samplePeople()[0];state.people.unshift(p)}reconcileAvatarClaims();if(document.documentElement.dataset.u23ViewerOnly==='true'){state.clientMode='user';state.viewMode='thread';state.userNav=state.userNav||'home';}if(innerWidth<=870)$('workspace').classList.add('editor-closed');v26InitState();v26SyncMirrors();// Restore authoring data, but never restore a stale post-detail as the
  // developer landing page. Leave player view and all saved drafts untouched.
- if(!document.documentElement.dataset.u23ViewerOnly||document.documentElement.dataset.u23ViewerOnly!=='true')state.clientMode='developer';
+ if(document.documentElement.dataset.u23ViewerOnly!=='true')state.clientMode='developer';
  if(state.clientMode==='developer'){
   hwDevFeedPage='home';
   hwDevFeedFocus='';
@@ -3471,8 +3480,7 @@ function hwDevFeedEdit(ref){
    hwDevFeedPage='home';hwDevFeedFocus='';render();return;
   }
   hwDevFeedPage='';
-  if(false){hwChoosePost(null);}
-  else {
+  {
     const parts=String(ref.key).split(':');
     if(parts.length===3)hwChoosePost({lang:state.lang,kind:ref.type==='repost'?'repost':'post',owner:parts[1],id:parts[2]});
   }
