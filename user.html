@@ -1976,6 +1976,9 @@ async function hwFetchPostsIncrementally(){
  let startingCursor=null;
  try{startingCursor=await hwPostChangeHead()}catch(error){console.warn('帖子变更游标读取失败',error)}
  const data=await hwFetchRootBatch();
+ // Cold reload or expired delta history invalidates previously loaded detail subsets.
+ hwLoadedThreads.clear();hwLoadedProfileTabs.clear();hwProfilePaging.clear();
+ hwUnreadPageOffset=0;hwUnreadHasMore=false;
  hwAdvanceRootCursor(data);
  hwRootOffset=data.length;
  hwRootHasMore=data.length===hwRootBatchSize;
@@ -2140,6 +2143,11 @@ async function hwFetchPublic(silent,scope){
     hwPublicRenderRespectingDraft();
    }
    if(remote)void hwPublicPersist();
+   if(stale.includes('posts')&&hwPostDeltaLastMode==='paged'){
+    if(state.view==='post')void hwEnsureThread(state.postId);
+    if(state.view==='profile')void hwEnsureProfilePosts(state.profileKind,state.profileId,state.profileTab||'posts');
+    if(state.view==='unread'||state.view==='bookmarks')void hwEnsureAuxPosts(state.view);
+   }
    // If a new version arrived during the fetch, follow it up once after this batch.
    if(hwPublicGroups.some(g=>hwPublicVersions[g]==='needs-refresh')){
     setTimeout(()=>{if(document.hidden)hwPublicRealtimeDirty=true;else scheduleRefresh()},1800);
