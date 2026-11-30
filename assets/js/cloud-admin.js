@@ -564,61 +564,143 @@ window.hwDevCloudFeed={
  refresh:()=>v32Reload()
 };
 
-let v32ReloadInFlight=null,v32DeltaCursor=null;
+let v32ReloadInFlight=null,v32DeltaCursor=null,v32Versions={},v32CachedAdmin='',v32CacheTimer=0;
+const v32VersionGroups=['posts','characters','profiles','settings'];
+function v32CacheKey(){return H.user?.id&&admin?String(H.user.id):''}
 function v32PaintSyncedPosts(){
  hwMusicRefreshAuthors();hwMusicRefreshPublished();v32RenderPostList();v32RenderDetail();
  hwCloudRenderStoryList();window.dispatchEvent(new Event('hw-dev-cloud-refreshed'));
  if(!v33RenderAllPosts()&&!$('v33-feed')?.contains(document.activeElement))v33RefreshView();
 }
-async function v32ReadDelta(){
+function v32SaveSnapshot(){
+ const key=v32CacheKey();
+ if(!key||!v32.posts.length||!Object.keys(v32Versions).length||v32DeltaCursor===null)return;
+ clearTimeout(v32CacheTimer);
+ v32CacheTimer=setTimeout(()=>{
+  if(v32CacheKey()!==key)return;
+  window.HWDevCloudSnapshot?.write(key,{
+   posts:v32.posts,people:[...v32.people.values()],users:[...v32.users.values()],
+   castIds:[...v32.castIds],cursor:v32DeltaCursor,versions:{...v32Versions}
+  }).catch(e=>console.warn('开发端本地快照写入失败',e));
+ },400);
+}
+async function v32RestoreSnapshot(){
+ const key=v32CacheKey();
+ if(!key||v32CachedAdmin===key)return false;
+ v32CachedAdmin=key;
+ const snap=await window.HWDevCloudSnapshot?.read(key);
+ if(!snap||v32CacheKey()!==key||!Array.isArray(snap.posts)||!Array.isArray(snap.people)||
+    !Array.isArray(snap.users)||!Array.isArray(snap.castIds)||
+    !Number.isSafeInteger(snap.cursor)||!snap.versions?.posts)return false;
+ v32.posts=snap.posts;
+ v32.people=new Map(snap.people.filter(row=>row?.id).map(row=>[row.id,row]));
+ v32.users=new Map(snap.users.filter(row=>row?.id).map(row=>[row.id,row]));
+ v32.castIds=new Set(snap.castIds.map(String));
+ v32DeltaCursor=snap.cursor;
+ v32Versions={...snap.versions};
+ window.hwFixedRandomPoolImport?.(snap.people);
+ v32PaintSyncedPosts();
+ return true;
+}
+async function v32ReadVersions(){
+ const {data,error}=await u().from('hw_public_cache_versions').select('group_name,version');
+ if(error)throw error;
+ const versions={};
+ for(const row of data||[])versions[row.group_name]=String(row.version);
+ if(!versions.posts||!versions.characters||!versions.profiles)throw Error('公开版本号暂不可用');
+ return versions;
+}
+async function v32ApplyPostDelta(){
  if(v32DeltaCursor===null)return false;
  const {data:events,error}=await u().from('hw_post_change_log')
   .select('seq,post_id,operation').gt('seq',v32DeltaCursor).order('seq',{ascending:true}).limit(121);
- if(error||!events||events.length>120||(events.length&&Number(events[0].seq)>v32DeltaCursor+1))return false;
- if(!events.length)return true;
+ if(error||!events||!events.length||events.length>120||
+    Number(events[0].seq)>v32DeltaCursor+1)return false;
  const ids=[...new Set(events.map(x=>String(x.post_id)).filter(Boolean))];
  const live=[];
  for(let i=0;i<ids.length;i+=50){
   const {data,error:batchError}=await u().from('hw_posts').select('*').in('id',ids.slice(i,i+50));
-  if(batchError)return false;
+  if(batchError)throw batchError;
   live.push(...(data||[]));
  }
- // A new author must be fetched along with the post before rendering its name.
- if(live.some(p=>p.author_kind==='character'&&p.character_id&&!v32.people.has(p.character_id)))return false;
- if(live.some(p=>p.author_kind==='user'&&p.user_id&&!v32.users.has(p.user_id)))return false;
  const known=new Map(v32.posts.map(p=>[String(p.id),p]));
  for(const id of ids)known.delete(id);
  for(const p of live)known.set(String(p.id),p);
  v32.posts=[...known.values()].sort((a,b)=>Date.parse(b.story_at||b.created_at||0)-Date.parse(a.story_at||a.created_at||0));
  v32DeltaCursor=Number(events.at(-1).seq);
- v32PaintSyncedPosts();
  return true;
 }
-async function v32Reload({incremental=false}={}){
+async function v32Reload({incremental=true}={}){
  if(!admin)return;
  if(v32ReloadInFlight)return v32ReloadInFlight;
+ const key=v32CacheKey();
  const task=(async()=>{
-  if(incremental&&v32DeltaCursor!==null){
-   try{if(await v32ReadDelta())return}catch(error){console.warn('开发端增量同步退回完整读取',error)}
+  let remote;
+  try{remote=await v32ReadVersions()}catch(error){
+   // Offline: keep a verified admin's last saved public snapshot visible.
+   if(v32.posts.length){console.warn('云端版本号检查失败，展示本地缓存',error);return}
+   throw error;
   }
+  const canReuse=incremental&&v32DeltaCursor!==null&&v32.posts.length>0&&
+   v32Versions.posts&&v32Versions.characters&&v32Versions.profiles;
+  if(canReuse){
+   const postsChanged=remote.posts!==v32Versions.posts;
+   const peopleChanged=remote.characters!==v32Versions.characters;
+   const usersChanged=remote.profiles!==v32Versions.profiles;
+   const castChanged=remote.settings!==v32Versions.settings;
+   if(!postsChanged&&!peopleChanged&&!usersChanged&&!castChanged){
+    // No changes: only a tiny revision check, no 3,000-row re-fetch.
+    return;
+   }
+   try{
+    const rows=await Promise.all([
+     peopleChanged?u().from('hw_characters').select('id,name,handle,avatar_url,badge_type').limit(1000):Promise.resolve(null),
+     usersChanged?u().from('hw_profiles').select('id,display_name,handle,avatar_url,cover_url,bio,location,joined_label,badge_type').limit(1000):Promise.resolve(null),
+     castChanged?u().from('hw_site_settings').select('value').eq('key','public_cast_ids').maybeSingle():Promise.resolve(null)
+    ]);
+    for(const x of rows)if(x?.error)throw x.error;
+    if(postsChanged&&!await v32ApplyPostDelta())throw Error('帖子变更记录不完整，回退安全全量同步');
+    if(rows[0]){v32.people=new Map((rows[0].data||[]).map(x=>[x.id,x]));window.hwFixedRandomPoolImport?.(rows[0].data||[])}
+    if(rows[1])v32.users=new Map((rows[1].data||[]).map(x=>[x.id,x]));
+    if(rows[2])v32.castIds=new Set(Array.isArray(rows[2].data?.value)?rows[2].data.value.map(String):[]);
+    // If a new author is not in the old directory, refresh just that directory.
+    if(postsChanged&&v32.posts.some(p=>p.author_kind==='character'&&p.character_id&&!v32.people.has(p.character_id))){
+     const rr=await u().from('hw_characters').select('id,name,handle,avatar_url,badge_type').limit(1000);
+     if(rr.error)throw rr.error;
+     v32.people=new Map((rr.data||[]).map(x=>[x.id,x]));
+     window.hwFixedRandomPoolImport?.(rr.data||[]);
+    }
+    if(postsChanged&&v32.posts.some(p=>p.author_kind==='user'&&p.user_id&&!v32.users.has(p.user_id))){
+     const rr=await u().from('hw_profiles').select('id,display_name,handle,avatar_url,cover_url,bio,location,joined_label,badge_type').limit(1000);
+     if(rr.error)throw rr.error;v32.users=new Map((rr.data||[]).map(x=>[x.id,x]));
+    }
+    v32Versions=remote;
+    if(v32CacheKey()!==key)return;
+    v32PaintSyncedPosts();v32SaveSnapshot();return;
+   }catch(error){console.warn('开发端按需增量更新失败，尝试完整同步',error)}
+  }
+  // A cold browser, expired cache, or a >120-event gap needs one safe full read.
   let cursor=null;
   try{
-   const {data}=await u().from('hw_post_change_log').select('seq').order('seq',{ascending:false}).limit(1);
-   if(data)cursor=Number(data?.[0]?.seq||0);
-  }catch(error){console.warn('开发端增量游标暂不可用',error)}
-  const[posts,people,users,cast]=await Promise.all([
+   const {data,error}=await u().from('hw_post_change_log').select('seq').order('seq',{ascending:false}).limit(1);
+   if(!error)cursor=Number(data?.[0]?.seq||0);
+  }catch(error){console.warn('开发端游标暂不可用',error)}
+  const [posts,people,users,cast]=await Promise.all([
    u().from('hw_posts').select('*').order('story_at',{ascending:false}).limit(3000),
    u().from('hw_characters').select('id,name,handle,avatar_url,badge_type').limit(1000),
    u().from('hw_profiles').select('id,display_name,handle,avatar_url,cover_url,bio,location,joined_label,badge_type').limit(1000),
    u().from('hw_site_settings').select('value').eq('key','public_cast_ids').maybeSingle()
   ]);
   for(const x of [posts,people,users,cast])if(x.error)throw x.error;
-  v32.castIds=new Set(Array.isArray(cast.data?.value)?cast.data.value.map(String):[]);
-  v32.posts=posts.data||[];v32.people=new Map((people.data||[]).map(x=>[x.id,x]));
-  window.hwFixedRandomPoolImport?.(people.data||[]);
+  if(v32CacheKey()!==key)return;
+  v32.posts=posts.data||[];
+  v32.people=new Map((people.data||[]).map(x=>[x.id,x]));
   v32.users=new Map((users.data||[]).map(x=>[x.id,x]));
+  v32.castIds=new Set(Array.isArray(cast.data?.value)?cast.data.value.map(String):[]);
+  window.hwFixedRandomPoolImport?.(people.data||[]);
   v32DeltaCursor=cursor;
-  v32PaintSyncedPosts();
+  v32Versions=remote;
+  v32PaintSyncedPosts();v32SaveSnapshot();
  })();
  v32ReloadInFlight=task;
  try{return await task}finally{if(v32ReloadInFlight===task)v32ReloadInFlight=null}
@@ -1088,9 +1170,9 @@ $('hwCloudOtherSignOut').onclick=async()=>{try{await H.signOut();admin=false;awa
 window.addEventListener('hw:legacy-changed',()=>{if(!autoEnabled||!admin||busy)return;clearTimeout(autoTimer);autoTimer=setTimeout(publish,5000)});
 async function renderAuth(){await H.ready;
  if(!H.client){status('Supabase 组件暂未加载，请检查网络后刷新。编辑器本地功能仍可用。');$('hwCloudAuthTools').hidden=true;return;}
- if(!H.user){admin=false;$('hwCloudLogin').hidden=false;$('hwCloudOtherAccount').hidden=true;$('hwCloudAuthTools').hidden=true;status(H.callbackError||'请填写开发者邮箱，点击发送登录链接。');return;}
+ if(!H.user){admin=false;v32CachedAdmin='';v32DeltaCursor=null;v32Versions={};v32.posts=[];$('hwCloudLogin').hidden=false;$('hwCloudOtherAccount').hidden=true;$('hwCloudAuthTools').hidden=true;status(H.callbackError||'请填写开发者邮箱，点击发送登录链接。');return;}
  try{admin=await H.isAdmin();$('hwCloudLogin').hidden=true;$('hwCloudOtherAccount').hidden=admin;$('hwCloudAuthTools').hidden=!admin;
-  if(admin){status('✅ 管理员已登录。每条人物主贴均可独立编辑、随机互动数据和添加评论。');await v32Reload().catch(e=>status('帖子列表读取失败：'+H.errMsg(e)));window.dispatchEvent(new Event('hw:dev-mentions-refresh'));const {data:trendRow}=await u().from('hw_site_settings').select('value').eq('key','public_trends').maybeSingle();if(trendRow?.value&&Array.isArray(trendRow.value)){window.hwApplyPublicTrends?.(trendRow.value);}}
+  if(admin){status('✅ 管理员已登录。优先显示本地已缓存帖子，再按需同步变化。');await v32RestoreSnapshot();await v32Reload({incremental:true}).catch(e=>status('帖子列表同步失败：'+H.errMsg(e)));window.dispatchEvent(new Event('hw:dev-mentions-refresh'));const {data:trendRow}=await u().from('hw_site_settings').select('value').eq('key','public_trends').maybeSingle();if(trendRow?.value&&Array.isArray(trendRow.value)){window.hwApplyPublicTrends?.(trendRow.value);}}
   else status('当前是玩家账号（'+H.user.email+'），没有开发者权限。请点击“退出玩家账号”，再输入开发者邮箱发送登录链接。');
  }catch(e){status('权限校验失败：'+H.errMsg(e)+'。请先执行 supabase_schema.sql。');$('hwCloudAuthTools').hidden=true;}
 }
