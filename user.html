@@ -1799,6 +1799,7 @@ async function hwEnsureProfilePosts(kind,id,tab='posts'){
   if(tab==='posts')query=query.is('parent_id',null);
   if(tab==='replies')query=query.not('parent_id','is',null);
   if(tab==='media')query=query.is('parent_id',null).or('image_url.not.is.null,audio_url.not.is.null');
+  if(tab==='likes'&&kind==='character'){hwLoadedProfileTabs.add(key);return;}
   if(tab==='likes'){
    // Likes use their own relation, never load the entire public post history.
    const {data:liked,error:likedError}=await C.from('hw_likes').select('post_id').eq('user_id',id).limit(200);
