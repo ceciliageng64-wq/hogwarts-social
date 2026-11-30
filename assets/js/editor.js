@@ -645,7 +645,14 @@ function quoteSectionHTML(){return quoteList().length?`<div class="quote-section
 function renderPreviewOnly(){
  if(hwActualDraft().post.hwFeedDeleted&&!state.hwSelectedPost){
   renderShell();
-  $('feedContent').innerHTML='<div class="u23-empty" style="padding:32px 20px;text-align:center">请选择首页中的正式帖子进行编辑。初始示例帖已永久停用。</div>';
+  // The retired sample is never a developer screen: render the actual timeline
+  // even when an old navigation handler tries to reopen the legacy workbench.
+  if(state.clientMode==='developer'&&typeof window.hwDevPermanentHomeHTML==='function'){
+   hwDevFeedPage='home';hwDevFeedFocus='';hwDevFeedExpanded='';
+   $('postHeader').textContent='首页';
+   $('backArrow').innerHTML='';
+   $('feedContent').innerHTML=window.hwDevPermanentHomeHTML();
+  }else $('feedContent').innerHTML='';
   return;
  }
  renderShell();$('feedContent').innerHTML=mainPost()+`<div class="x-compose">${av(viewerPerson(),'sm')}<span class="placeholder">${esc(T('compose'))}</span><button class="compose-post-button" type="button">${esc(T('reply'))}</button></div>`+orderedReplies().map(({r,depth})=>replyHTML(r,depth)).join('')+quoteSectionHTML()+`<div class="x-bottom">${esc(T('showMore'))}</div>`+(lastDeleted&&lastDeleted.lang===state.lang?`<div class="x-undo-delete"><span>${esc(T('deletedUndoHint'))}</span><button type="button" data-quick-action="undoDelete">${esc(T('undoDelete'))}</button></div>`:'')}
@@ -4165,10 +4172,20 @@ function hwDevFeedHTML(){
   return '<div class="u23-page-head"><strong>首页 · 所有人发布的帖子</strong><small>人物与玩家 · 按时间排列</small></div>'
    +hwDevFeedUndoNotice()+(mixed.map(x=>x.html()).join('')||'<div class="u23-empty">暂无帖子</div>');
 }
+// Expose the finished home renderer to the legacy preview, so the retired
+// example route can never replace the timeline with an empty detail screen.
+window.hwDevPermanentHomeHTML=()=>hwDevFeedHTML();
 render=function(){
   hwDevPrevRender();
   if(state.clientMode!=='developer')return;
-  if(!hwDevFeedPage){hwDevMusicRefreshGallery();return;}
+  if(!hwDevFeedPage){
+    if(!state.hwSelectedPost&&state.viewMode==='thread'){
+      hwDevFeedPage='home';hwDevFeedFocus='';hwDevFeedExpanded='';
+      $('postHeader').textContent='首页';
+      $('feedContent').innerHTML=hwDevFeedHTML();
+    }else hwDevMusicRefreshGallery();
+    return;
+  }
   $('postHeader').textContent=hwDevFeedPage==='home'?'首页':'帖子与评论';
   $('backArrow').innerHTML='';
   $('feedContent').innerHTML=hwDevFeedHTML();
