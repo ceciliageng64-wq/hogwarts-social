@@ -30,12 +30,12 @@
    }catch{resolve(null)}
   });
  }
- async function write(scope,versions,payload){
+ async function write(scope,versions,payload,postDeltaCursor=null){
   const connection=await db();if(!connection)return false;
   return new Promise(resolve=>{
    try{
     const tx=connection.transaction(STORE,'readwrite');
-    tx.objectStore(STORE).put({format:1,versions,payload,savedAt:Date.now()},scope);
+    tx.objectStore(STORE).put({format:1,versions,payload,postDeltaCursor:Number.isSafeInteger(postDeltaCursor)?postDeltaCursor:null,savedAt:Date.now()},scope);
     tx.oncomplete=()=>resolve(true);
     tx.onerror=()=>resolve(false);
     tx.onabort=()=>resolve(false);
