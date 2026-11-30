@@ -1,7 +1,6 @@
-/* Hogwarts zero-fee ImageKit upload adapter.
- * Backend has the private key. A disabled backend transparently preserves
- * the legacy Supabase upload path; other failures are surfaced (never hidden).
- * No media URL is recorded until the backend verifies its ImageKit upload.
+/* Hogwarts ImageKit-only upload adapter. Private key stays on the backend.
+ * Fail closed when ImageKit is unavailable: never restore retired Supabase media storage.
+ * An uploaded URL is returned only after backend verification.
  */
 (function(){
  'use strict';
@@ -16,8 +15,7 @@
   if(error){
    let status=Number(error.context?.status||0),code='';
    try{code=String((await error.context?.clone?.().json())?.error||'')}catch{}
-   // Operator-controlled readiness switch; only this fail-closed state may
-   // fall back to the existing Supabase Storage upload.
+   // Fail closed; a disabled backend must never fall back to retired Storage buckets.
    if(code==='media_migration_disabled'||(status===503&&!code))throw Error('ImageKit 上传尚未启用，已阻止将文件回退上传至 Supabase');
    if(status===429)throw Error('媒体上传频率达到免费额度保护上限，请稍后重试');
    throw Error('ImageKit 上传失败，未写入媒体地址：'+(code||error.message||'网络暂不可用'));
