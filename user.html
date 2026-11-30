@@ -1022,15 +1022,18 @@ function hwImageAttrs(value,kind='post'){
  // developer editor. The general 160/320/640px cover thumbnails blur
  // its detailed lettering on the player's wide profile header.
  // Restrict this exception to this one verified cover asset only.
- if(kind==='cover'&&url==='https://ik.imagekit.io/hogwartssocial/hogwarts/legacy/hw-public/admin/5a29408e-b706-4473-b5c1-19757d9ad2d2/f2005c7f-53ed-4d93-819b-6b9f12c7c6eb.jpg')
+ if((kind==='profile-banner'||kind==='cover')&&url==='https://ik.imagekit.io/hogwartssocial/hogwarts/legacy/hw-public/admin/5a29408e-b706-4473-b5c1-19757d9ad2d2/f2005c7f-53ed-4d93-819b-6b9f12c7c6eb.jpg')
   return 'src="'+safe+'" data-hw-original="'+safe+'"';
  const prefix='https://ik.imagekit.io/hogwartssocial/';
  if(!url.startsWith(prefix)||/\.gif(?:[?#]|$)/i.test(url)||url.includes('/tr:'))
   return 'src="'+safe+'"';
  const path=url.slice(prefix.length);
- const sizes=kind==='avatar'?[96,192,320]:kind==='cover'?[160,320,640]:[360,720,1080];
- const params=kind==='avatar'?'(max-width:600px) 48px, 80px':kind==='cover'?'(max-width:600px) 96px, 160px':'(max-width:640px) 92vw, 600px';
- const variant=w=>prefix+'tr:w-'+w+',c-at_max,q-78,f-auto/'+path;
+ // Profile banners occupy the full column width; use display-aware 1x/2x
+ // candidates. Music artwork retains the smaller existing 'cover' policy.
+ const profileBanner=kind==='profile-banner';
+ const sizes=kind==='avatar'?[96,192,320]:profileBanner?[320,640,1280]:kind==='cover'?[160,320,640]:[360,720,1080];
+ const params=kind==='avatar'?'(max-width:600px) 48px, 80px':profileBanner?'(max-width:660px) 100vw, 600px':kind==='cover'?'(max-width:600px) 96px, 160px':'(max-width:640px) 92vw, 600px';
+ const variant=w=>prefix+'tr:w-'+w+',c-at_max,q-'+(profileBanner?84:78)+',f-auto/'+path;
  return 'src="'+E(variant(sizes[1]))+'" srcset="'+sizes.map(w=>E(variant(w))+' '+w+'w').join(', ')+'" sizes="'+params+'" data-hw-original="'+safe+'"';
 }
 function avatar(url,name,kind=''){const cls=kind==='big'?'avatar big':'avatar';return url?`<img class="${cls}" ${hwImageAttrs(url,'avatar')} alt="${E(name)}" loading="lazy" decoding="async" crossorigin="anonymous">`:`<span class="${cls} placeholder" aria-label="${E(name)}">${E(shortName(name))}</span>`}
@@ -1409,7 +1412,7 @@ function renderProfile(){
  const following=kind==='character'?p.meta?.following:formatNum(hwTotalFollowing(p.id));
  const followersLabel=kind==='character'?p.meta?.followers:formatNum(hwPlayerFollowers(p.id));
  const emptyText=tab==='replies'?'还没有公开回复。':tab==='media'?'还没有发布图片或音乐。':tab==='likes'?'还没有喜欢的帖子。':'这里暂时没有动态。';
- return `<div class="profile-card"><div class="banner profile-cover">${p.cover_url?`<img ${hwImageAttrs(p.cover_url,'cover')} loading="lazy" decoding="async" alt="${E(a.name)} 的封面图" crossorigin="anonymous">`:''}</div>
+ return `<div class="profile-card"><div class="banner profile-cover">${p.cover_url?`<img ${hwImageAttrs(p.cover_url,'profile-banner')} loading="lazy" decoding="async" alt="${E(a.name)} 的封面图" crossorigin="anonymous">`:''}</div>
  <div class="profile-head"><div class="profile-avatar-row"><button class="profile-header-avatar" data-action="profile" data-kind="${E(kind)}" data-id="${E(p.id)}" aria-label="查看${E(a.name)}的主页">${avatar(p.avatar_url,a.name,'big')}</button>${otherActions}</div>
  <div class="profile-name">${E(a.name)} ${authorBadge(a)}</div><div class="profile-handle">@${E(p.handle)}</div>${p.bio?`<div class="profile-bio">${mentionLink(p.bio)}</div>`:''}
  <div class="profile-meta"><span class="profile-meta-item">${pinSvg}${E(p.location||'霍格沃茨')}</span><span class="profile-meta-item">${calendarSvg}加入于 ${E(localizedDate(p.joined_label))}</span></div>
