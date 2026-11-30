@@ -1124,7 +1124,7 @@ async function publish(){
   hwSavePublishCache(HW_PUBLISH_HASH_KEY,{posts:nextPostHashes,characters:nextCharacterHashes,likes:nextLikesFingerprint,cast:nextCastFingerprint});
   // Do not keep the publish button busy while refreshing the admin timeline.
   v32Reload().catch(console.warn);
- }catch(e){console.error(e);const message=H.errMsg(e);if(message.includes('hw_characters_badge_type_check'))status('发布失败：人物标志类型与数据库格式不一致。请更新 V27.9.1 后重试；无需修改 SQL 或管理员权限。');else status('发布失败：'+message+'\n只有遇到权限或表不存在错误时，才需要检查 schema.sql 与 hw_admins。');}
+ }catch(e){console.error(e);const message=H.errMsg(e);if(/permanently_deleted_(post|character)_id/.test(message))status('发布被阻止：草稿中包含已永久删除的帖子或人物，系统不会允许它恢复。请从当前草稿中移除该内容后重新发布。');else if(message.includes('hw_characters_badge_type_check'))status('发布失败：人物标志类型与数据库格式不一致。请更新 V27.9.1 后重试；无需修改 SQL 或管理员权限。');else status('发布失败：'+message+'\n只有遇到权限或表不存在错误时，才需要检查 schema.sql 与 hw_admins。');}
  finally{busyState(false)}
 }
 async function listOptions(){if(!admin)return;const[profiles,characters,cast]=await Promise.all([u().from('hw_profiles').select('id,display_name,handle').order('created_at',{ascending:false}).limit(200),u().from('hw_characters').select('id,name,handle').order('name').limit(1000),u().from('hw_site_settings').select('value').eq('key','public_cast_ids').maybeSingle()]);
