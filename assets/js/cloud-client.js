@@ -105,16 +105,11 @@ async function uploadPublic(file,role='user',usage='post'){
  if(file.size>10*1024*1024)throw Error('图片不可超过 10 MB');
  const optimized=await hwOptimizePublicImage(file,usage);
  const type=optimized.type||initialType;
- // ImageKit is the preferred future upload endpoint; until enabled server-side,
- // the unchanged Supabase Storage path remains available.
- if(window.HWImageKitMedia?.enabled){
-  const uploaded=await window.HWImageKitMedia.uploadImage(client,optimized,role,usage);
-  if(uploaded)return uploaded;
- }
- const folder=role==='admin'?'admin/'+user.id:'user/'+user.id;
- const filename=folder+'/'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random())+'.'+extForMime(type);
- const{error}=await client.storage.from('hw-public').upload(filename,optimized,{cacheControl:'31536000',upsert:false,contentType:type});if(error)throw error;
- return client.storage.from('hw-public').getPublicUrl(filename).data.publicUrl;
+ // Fail closed: old Supabase buckets have been cleared; never reintroduce fallback media.
+ if(!window.HWImageKitMedia?.uploadImage)throw Error('ImageKit 上传组件未加载，请刷新页面后重试');
+ const uploaded=await window.HWImageKitMedia.uploadImage(client,optimized,role,usage);
+ if(!uploaded)throw Error('ImageKit 上传未完成，已阻止保存无效媒体');
+ return uploaded;
 }
 async function uploadPrivate(file,conversationId){
  if(!client||!user)throw Error('请先登录');const type=file.type||'image/png';
