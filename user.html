@@ -1030,13 +1030,15 @@ function hwImageAttrs(value,kind='post'){
  const path=url.slice(prefix.length);
  // Profile banners occupy the full column width; use display-aware 1x/2x
  // candidates. Music artwork retains the smaller existing 'cover' policy.
- const profileBanner=kind==='profile-banner';
- const sizes=kind==='avatar'?[160,320,512]:profileBanner?[320,640,1280]:kind==='cover'?[160,320,640]:[360,720,1080];
- const params=kind==='avatar'?'(max-width:600px) 48px, 80px':profileBanner?'(max-width:660px) 100vw, 600px':kind==='cover'?'(max-width:600px) 96px, 160px':'(max-width:640px) 92vw, 600px';
- const variant=w=>prefix+'tr:w-'+w+',c-at_max,q-'+(profileBanner?84:kind==='avatar'?88:78)+',f-auto/'+path;
+ const profileBanner=kind==='profile-banner',avatarImage=kind==='avatar'||kind==='avatar-large';
+ // Large profile avatars are 124 CSS pixels, unlike 48/80px list avatars.
+ // Correct sizes prevents the browser from selecting a blurry small thumbnail.
+ const sizes=kind==='avatar-large'?[320,640,960]:kind==='avatar'?[192,384,640]:profileBanner?[320,640,1280]:kind==='cover'?[160,320,640]:[360,720,1080];
+ const params=kind==='avatar-large'?'124px':kind==='avatar'?'(max-width:600px) 48px, 80px':profileBanner?'(max-width:660px) 100vw, 600px':kind==='cover'?'(max-width:600px) 96px, 160px':'(max-width:640px) 92vw, 600px';
+ const variant=w=>prefix+'tr:w-'+w+',c-at_max,q-'+(profileBanner?84:avatarImage?92:78)+',f-auto/'+path;
  return 'src="'+E(variant(sizes[1]))+'" srcset="'+sizes.map(w=>E(variant(w))+' '+w+'w').join(', ')+'" sizes="'+params+'" data-hw-original="'+safe+'"';
 }
-function avatar(url,name,kind=''){const cls=kind==='big'?'avatar big':'avatar';return url?`<img class="${cls}" ${hwImageAttrs(url,'avatar')} alt="${E(name)}" loading="lazy" decoding="async" crossorigin="anonymous">`:`<span class="${cls} placeholder" aria-label="${E(name)}">${E(shortName(name))}</span>`}
+function avatar(url,name,kind=''){const cls=kind==='big'?'avatar big':'avatar';return url?`<img class="${cls}" ${hwImageAttrs(url,kind==='big'?'avatar-large':'avatar')} alt="${E(name)}" loading="lazy" decoding="async" crossorigin="anonymous">`:`<span class="${cls} placeholder" aria-label="${E(name)}">${E(shortName(name))}</span>`}
 // V39.3: Generated random commenters are not discoverable cast or suggested contacts.
 // Keep them in cache.characters so existing replies retain their names and avatars.
 function isRandomCommenter(c){return /^legacy_commenter_/i.test(String(c?.id||''));}
