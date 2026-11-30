@@ -564,11 +564,62 @@ window.hwDevCloudFeed={
  refresh:()=>v32Reload()
 };
 
-let v32ReloadInFlight=null;
-async function v32Reload(){
+let v32ReloadInFlight=null,v32DeltaCursor=null;
+function v32PaintSyncedPosts(){
+ hwMusicRefreshAuthors();hwMusicRefreshPublished();v32RenderPostList();v32RenderDetail();
+ hwCloudRenderStoryList();window.dispatchEvent(new Event('hw-dev-cloud-refreshed'));
+ if(!v33RenderAllPosts()&&!$('v33-feed')?.contains(document.activeElement))v33RefreshView();
+}
+async function v32ReadDelta(){
+ if(v32DeltaCursor===null)return false;
+ const {data:events,error}=await u().from('hw_post_change_log')
+  .select('seq,post_id,operation').gt('seq',v32DeltaCursor).order('seq',{ascending:true}).limit(121);
+ if(error||!events||events.length>120)return false;
+ if(!events.length)return true;
+ const ids=[...new Set(events.map(x=>String(x.post_id)).filter(Boolean))];
+ const live=[];
+ for(let i=0;i<ids.length;i+=50){
+  const {data,error:batchError}=await u().from('hw_posts').select('*').in('id',ids.slice(i,i+50));
+  if(batchError)return false;
+  live.push(...(data||[]));
+ }
+ // A new author must be fetched along with the post before rendering its name.
+ if(live.some(p=>p.author_kind==='character'&&p.character_id&&!v32.people.has(p.character_id)))return false;
+ if(live.some(p=>p.author_kind==='user'&&p.user_id&&!v32.users.has(p.user_id)))return false;
+ const known=new Map(v32.posts.map(p=>[String(p.id),p]));
+ for(const id of ids)known.delete(id);
+ for(const p of live)known.set(String(p.id),p);
+ v32.posts=[...known.values()].sort((a,b)=>Date.parse(b.story_at||b.created_at||0)-Date.parse(a.story_at||a.created_at||0));
+ v32DeltaCursor=Number(events.at(-1).seq);
+ v32PaintSyncedPosts();
+ return true;
+}
+async function v32Reload({incremental=false}={}){
  if(!admin)return;
  if(v32ReloadInFlight)return v32ReloadInFlight;
- const task=(async()=>{const[posts,people,users,cast]=await Promise.all([u().from('hw_posts').select('*').order('story_at',{ascending:false}).limit(3000),u().from('hw_characters').select('id,name,handle,avatar_url,badge_type').limit(1000),u().from('hw_profiles').select('id,display_name,handle,avatar_url,cover_url,bio,location,joined_label,badge_type').limit(1000),u().from('hw_site_settings').select('value').eq('key','public_cast_ids').maybeSingle()]);for(const x of [posts,people,users,cast])if(x.error)throw x.error;v32.castIds=new Set(Array.isArray(cast.data?.value)?cast.data.value.map(String):[]);v32.posts=posts.data||[];v32.people=new Map((people.data||[]).map(x=>[x.id,x]));window.hwFixedRandomPoolImport?.(people.data||[]);v32.users=new Map((users.data||[]).map(x=>[x.id,x]));hwMusicRefreshAuthors();hwMusicRefreshPublished();v32RenderPostList();v32RenderDetail();hwCloudRenderStoryList();window.dispatchEvent(new Event('hw-dev-cloud-refreshed'));if(!v33RenderAllPosts()&&!$('v33-feed')?.contains(document.activeElement))v33RefreshView();})();
+ const task=(async()=>{
+  if(incremental&&v32DeltaCursor!==null){
+   try{if(await v32ReadDelta())return}catch(error){console.warn('开发端增量同步退回完整读取',error)}
+  }
+  let cursor=null;
+  try{
+   const {data}=await u().from('hw_post_change_log').select('seq').order('seq',{ascending:false}).limit(1);
+   if(data)cursor=Number(data?.[0]?.seq||0);
+  }catch(error){console.warn('开发端增量游标暂不可用',error)}
+  const[posts,people,users,cast]=await Promise.all([
+   u().from('hw_posts').select('*').order('story_at',{ascending:false}).limit(3000),
+   u().from('hw_characters').select('id,name,handle,avatar_url,badge_type').limit(1000),
+   u().from('hw_profiles').select('id,display_name,handle,avatar_url,cover_url,bio,location,joined_label,badge_type').limit(1000),
+   u().from('hw_site_settings').select('value').eq('key','public_cast_ids').maybeSingle()
+  ]);
+  for(const x of [posts,people,users,cast])if(x.error)throw x.error;
+  v32.castIds=new Set(Array.isArray(cast.data?.value)?cast.data.value.map(String):[]);
+  v32.posts=posts.data||[];v32.people=new Map((people.data||[]).map(x=>[x.id,x]));
+  window.hwFixedRandomPoolImport?.(people.data||[]);
+  v32.users=new Map((users.data||[]).map(x=>[x.id,x]));
+  v32DeltaCursor=cursor;
+  v32PaintSyncedPosts();
+ })();
  v32ReloadInFlight=task;
  try{return await task}finally{if(v32ReloadInFlight===task)v32ReloadInFlight=null}
 }
@@ -1050,7 +1101,7 @@ let v32AutoReloadTimer=0,v32LastFocusReloadAt=0;
 function v32ScheduleAutoReload(){
  if(!admin||document.hidden)return;
  clearTimeout(v32AutoReloadTimer);
- v32AutoReloadTimer=setTimeout(()=>v32Reload().catch(console.warn),1200);
+ v32AutoReloadTimer=setTimeout(()=>v32Reload({incremental:true}).catch(console.warn),1200);
 }
 // Listen to revision changes rather than receiving full post/comment payloads.
 if(H.client)H.client.channel('hw-v32-revision-monitor')
