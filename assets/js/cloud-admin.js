@@ -1103,14 +1103,31 @@ function v32ScheduleAutoReload(){
  clearTimeout(v32AutoReloadTimer);
  v32AutoReloadTimer=setTimeout(()=>v32Reload({incremental:true}).catch(console.warn),1200);
 }
-// Listen to revision changes rather than receiving full post/comment payloads.
-if(H.client)H.client.channel('hw-v32-revision-monitor')
- .on('postgres_changes',{event:'UPDATE',schema:'public',table:'hw_public_cache_versions'},payload=>{
-  const group=payload.new?.group_name;
-  if(group==='posts'||group==='characters'||group==='profiles')v32ScheduleAutoReload();
-  if(group==='music')window.dispatchEvent(new Event('hw-dev-music-library-changed'));
- })
- .subscribe();
+// Listen to revision changes instead of full post payloads; pause long-idle tabs.
+let hwDevRevisionChannel=null,hwDevRevisionPauseTimer=0;
+function hwDevSubscribeRevisions(){
+ if(hwDevRevisionChannel||!H.client)return;
+ hwDevRevisionChannel=H.client.channel('hw-v32-revision-monitor')
+  .on('postgres_changes',{event:'UPDATE',schema:'public',table:'hw_public_cache_versions'},payload=>{
+   const group=payload.new?.group_name;
+   if(group==='posts'||group==='characters'||group==='profiles')v32ScheduleAutoReload();
+   if(group==='music')window.dispatchEvent(new Event('hw-dev-music-library-changed'));
+  }).subscribe();
+}
+hwDevSubscribeRevisions();
+document.addEventListener('visibilitychange',()=>{
+ clearTimeout(hwDevRevisionPauseTimer);
+ if(document.hidden){
+  hwDevRevisionPauseTimer=setTimeout(()=>{
+   if(document.hidden&&hwDevRevisionChannel){
+    H.client.removeChannel(hwDevRevisionChannel);hwDevRevisionChannel=null;
+   }
+  },60000);
+ }else{
+  hwDevSubscribeRevisions();
+  v32ScheduleAutoReload();
+ }
+});
 window.addEventListener('focus',()=>{
  if(!admin||Date.now()-v32LastFocusReloadAt<30000)return;
  v32LastFocusReloadAt=Date.now();v32ScheduleAutoReload();
