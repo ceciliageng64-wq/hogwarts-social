@@ -2172,6 +2172,7 @@ function subscribe(){if(!C)return;
   })
   .subscribe(status=>{
    if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')hwPublicRealtimeDirty=true;
+   if(status==='SUBSCRIBED'&&hwPublicRealtimeDirty&&!document.hidden)scheduleRefresh();
   });
  if(personalChannel)C.removeChannel(personalChannel);
  if(state.user)personalChannel=C.channel('hw-personal-'+state.user.id).on('postgres_changes',{event:'*',schema:'public',table:'hw_mentions'},()=>hwLoadMentions(true)).subscribe();}
