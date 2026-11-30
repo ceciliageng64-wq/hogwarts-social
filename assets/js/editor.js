@@ -647,7 +647,7 @@ function renderPreviewOnly(){
   renderShell();
   // The retired sample is never a developer screen: render the actual timeline
   // even when an old navigation handler tries to reopen the legacy workbench.
-  if(state.clientMode==='developer'&&typeof window.hwDevPermanentHomeHTML==='function'){
+  if(state.clientMode==='developer'&&state.viewMode!=='profile'&&typeof window.hwDevPermanentHomeHTML==='function'){
    hwDevFeedPage='home';hwDevFeedFocus='';hwDevFeedExpanded='';
    $('postHeader').textContent='首页';
    $('backArrow').innerHTML='';
@@ -1636,7 +1636,7 @@ function pvProfileHTML(){const p=pvOwner(),data=pvPage();if(!p||!data)return '';
  const mediaPreview=pvComposeMedia?`<img class="pv-media-thumb" src="${esc(pvComposeMedia)}">`:'';
  return `<section class="pv-profile"><div class="pv-cover" role="button" tabindex="0" data-pv="cover" title="${esc(pvt('changeCover'))}">${validImg(data.cover)?`<img src="${esc(data.cover)}" alt="">`:''}<span class="pv-cover-chip">${esc(pvt('changeCover'))}</span></div><div class="pv-main-person"><div class="pv-avatar-line"><div class="pv-avatar" data-pv="avatar" tabindex="0" role="button" title="${esc(pvt('uploadAvatar'))}">${av(p)}</div><button class="pv-edit-profile-btn" type="button" data-pv="edit-profile">${esc(pvt('editProfile'))}</button></div><div class="pv-person-name">${esc(p.name)} ${verified(p.verified,p.badgeType)}</div><div class="pv-person-handle">@${esc(p.handle)}</div>${data.bio?`<div class="pv-bio">${inlineMentions(data.bio)}</div>`:''}<div class="pv-meta">${pvMetaLine(p)}</div><div class="pv-follows"><span><strong>${esc(data.following||'0')}</strong>${pvt('following')}</span><span><strong>${esc(data.followers||'0')}</strong>${pvt('followers')}</span></div></div><div class="pv-profile-tabs">${['posts','replies','media','likes'].map(x=>`<button data-pv="tab" data-tab="${x}" class="${tab===x?'active':''}">${esc(pvt(x))}</button>`).join('')}</div><div class="pv-profile-timeline-note">${esc(pvt('profileTip'))}</div><div class="pv-post-compose">${av(p,'sm')}<div class="pv-body"><textarea id="pvComposeInput" rows="2" placeholder="${esc(pvt('write'))}">${esc(pvComposeText)}</textarea>${mediaPreview}<div class="pv-compose-actions"><div><button type="button" class="pv-subtle-button" data-pv="compose-photo">${icon('image','',15)} ${esc(pvt('image'))}</button>${pvComposeMedia?`<button type="button" data-pv="compose-remove" class="pv-subtle-button">✕</button>`:''}</div><button class="pv-button" type="button" data-pv="publish">${esc(pvt('publish'))}</button></div></div></div><div class="pv-posts">${feed}</div></section>`;
 }
-function pvSwitch(mode){pvEnsure();state.viewMode=mode==='profile'?'profile':'thread';if(state.viewMode==='profile')state.profileTab='posts';render();persist()}
+function pvSwitch(mode){pvEnsure();state.viewMode=mode==='profile'?'profile':'thread';if(state.viewMode==='profile'){state.profileTab='posts';hwDevFeedPage='local-profile';}else if(hwDevFeedPage==='local-profile'){hwDevFeedPage='home';hwDevFeedFocus='';}render();persist()}
 function pvFillControls(force=false){pvEnsure();const p=pvBaseOwner(),o=pvPage();if(!p||!o)return;
  const sel=$('pvPersonSelect'), signature=state.people.map(p=>p.id+':'+p.name+':'+p.handle).join('|');if(sel.dataset.sign!==signature){sel.innerHTML=savedPeople().map(q=>`<option value="${esc(q.id)}">${esc(q.name)} @${esc(q.handle)}</option>`).join('');sel.dataset.sign=signature}sel.value=state.profileSelected;
  const vals={pvBio:o.bio,pvLocation:o.location,pvWebsite:o.website,pvJoined:o.joined,pvFollowing:o.following,pvFollowers:o.followers};for(const [id,v] of Object.entries(vals)){const item=$(id);if(force||document.activeElement!==item){if(item.value!==String(v||''))item.value=String(v||'')}}
@@ -4179,6 +4179,13 @@ window.hwDevPermanentHomeHTML=()=>hwDevFeedHTML();
 render=function(){
   hwDevPrevRender();
   if(state.clientMode!=='developer')return;
+  // The genuine character profile preview is rendered by pvProfileHTML.
+  // Do not replace it with the cloud home timeline.
+  if(state.viewMode==='profile'){
+    hwDevFeedPage='local-profile';
+    return;
+  }
+  if(hwDevFeedPage==='local-profile')hwDevFeedPage='home';
   if(!hwDevFeedPage){
     if(!state.hwSelectedPost&&state.viewMode==='thread'){
       hwDevFeedPage='home';hwDevFeedFocus='';hwDevFeedExpanded='';
