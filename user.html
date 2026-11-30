@@ -1740,7 +1740,7 @@ const hwPublicFields=['posts','characters','profiles','likes','follows','userFol
 let hwPublicLoading=null,hwPublicLoadedScope='',hwPublicVersions={},hwPublicKnownGroups=new Set();
 let hwPostDeltaCursor=null,hwPostDeltaLastMode='full';
 const hwRootBatchSize=24;
-let hwRootOffset=0,hwRootHasMore=false,hwRootLoading=null,hwRootSnapshotReady=false;
+let hwRootOffset=0,hwRootHasMore=false,hwRootLoading=null,hwRootSnapshotReady=false,hwRootCursor=null;
 const hwLoadedThreads=new Set(),hwLoadedProfileTabs=new Set();
 const hwReplyTotals=new Map();
 async function hwRefreshReplyTotals(rows){
@@ -1763,18 +1763,27 @@ function hwMergePostRows(rows,replace=false){
  for(const row of rows||[])next.set(String(row.id),row);
  cache.posts=[...next.values()];
 }
-async function hwFetchRootBatch(offset=0){
- const {data,error}=await C.from('hw_posts').select('*').is('parent_id',null)
-  .order('story_at',{ascending:false}).order('created_at',{ascending:false})
-  .range(offset,offset+hwRootBatchSize-1);
+async function hwFetchRootBatch(cursor=null){
+ const args={
+  p_before_story_at:cursor?.story_at||null,
+  p_before_created_at:cursor?.created_at||null,
+  p_before_id:cursor?.id||null,
+  p_take:hwRootBatchSize
+ };
+ const {data,error}=await C.rpc('hw_public_feed_page',args);
  if(error)throw error;
  return data||[];
+}
+function hwAdvanceRootCursor(rows){
+ const last=rows?.at(-1);
+ if(last)hwRootCursor={story_at:last.story_at,created_at:last.created_at,id:last.id};
 }
 async function hwLoadMoreRootRows(){
  if(hwRootLoading)return hwRootLoading;
  if(!hwRootHasMore)return [];
  const task=(async()=>{
-  const batch=await hwFetchRootBatch(hwRootOffset);
+  const batch=await hwFetchRootBatch(hwRootCursor);
+  hwAdvanceRootCursor(batch);
   hwRootOffset+=batch.length;
   hwRootHasMore=batch.length===hwRootBatchSize;
   hwMergePostRows(batch);
@@ -1877,7 +1886,7 @@ const hwPublicScope=()=>String(state.user?.id||'guest');
 function hwPublicPack(){const result={};for(const k of hwPublicFields)result[k]=cache[k]??null;return result}
 async function hwPublicPersist(){
  if(hwPublicLoadedScope!==hwPublicScope()||hwPublicKnownGroups.size!==hwPublicGroups.length)return;
- try{await window.HWPublicSnapshot?.write(hwPublicLoadedScope,{...hwPublicVersions},hwPublicPack(),hwPostDeltaCursor,hwLikeDeltaCursor,hwRootOffset,hwRootHasMore)}catch(e){console.warn('本地动态保存失败',e)}
+ try{await window.HWPublicSnapshot?.write(hwPublicLoadedScope,{...hwPublicVersions},hwPublicPack(),hwPostDeltaCursor,hwLikeDeltaCursor,hwRootOffset,hwRootHasMore,hwRootCursor)}catch(e){console.warn('本地动态保存失败',e)}
 }
 function hwPublicAdopt(rows){
  const changed=Object.keys(rows).some(k=>JSON.stringify(cache[k]??null)!==JSON.stringify(rows[k]??null));
@@ -1933,7 +1942,8 @@ async function hwFetchPostsIncrementally(){
  // Read the cursor BEFORE the full snapshot; any concurrent write remains observable.
  let startingCursor=null;
  try{startingCursor=await hwPostChangeHead()}catch(error){console.warn('帖子变更游标读取失败',error)}
- const data=await hwFetchRootBatch(0);
+ const data=await hwFetchRootBatch();
+ hwAdvanceRootCursor(data);
  hwRootOffset=data.length;
  hwRootHasMore=data.length===hwRootBatchSize;
  hwRootSnapshotReady=true;
@@ -2006,7 +2016,7 @@ async function hwFetchPublicGroup(group,remoteVersion=null){
 }
 async function hwRestorePublicCache(scope){
  if(hwPublicLoadedScope===scope)return;
- hwPublicLoadedScope=scope;hwPublicVersions={};hwPublicKnownGroups=new Set();hwPostDeltaCursor=null;hwLikeDeltaCursor=null;hwRootOffset=0;hwRootHasMore=false;hwRootSnapshotReady=false;hwLoadedThreads.clear();hwLoadedProfileTabs.clear();hwProfilePaging.clear();hwReplyTotals.clear();
+ hwPublicLoadedScope=scope;hwPublicVersions={};hwPublicKnownGroups=new Set();hwPostDeltaCursor=null;hwLikeDeltaCursor=null;hwRootOffset=0;hwRootHasMore=false;hwRootSnapshotReady=false;hwRootCursor=null;hwLoadedThreads.clear();hwLoadedProfileTabs.clear();hwProfilePaging.clear();hwReplyTotals.clear();
  let item=null;
  try{item=await window.HWPublicSnapshot?.read(scope)}catch(e){console.warn('本地缓存不可读',e)}
  if(scope!==hwPublicScope()||scope!==hwPublicLoadedScope)return;
@@ -2018,6 +2028,12 @@ async function hwRestorePublicCache(scope){
  hwLikeDeltaCursor=Number.isSafeInteger(item.likeDeltaCursor)&&item.likeDeltaCursor>=0?item.likeDeltaCursor:null;
  hwRootOffset=Number.isSafeInteger(item.rootOffset)?item.rootOffset:data.posts.filter(p=>!p.parent_id).length;
  hwRootHasMore=typeof item.rootHasMore==='boolean'?item.rootHasMore:hwRootOffset>=hwRootBatchSize;
+ hwRootCursor=item.rootCursor?.story_at&&item.rootCursor?.created_at&&item.rootCursor?.id?item.rootCursor:null;
+ if(!hwRootCursor){
+  const roots=data.posts.filter(p=>!p.parent_id).sort((a,b)=>hwStorySort(a,b)||String(b.id).localeCompare(String(a.id)));
+  const last=roots.at(-1);
+  if(last)hwRootCursor={story_at:last.story_at,created_at:last.created_at,id:last.id};
+ }
  hwRootSnapshotReady=true;
  setNotice('');renderPublicTrends();
  if(!(state.editingProfile&&state.view==='profile'&&state.profileKind==='user'))renderPage();
