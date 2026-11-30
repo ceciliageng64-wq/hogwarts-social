@@ -1717,13 +1717,114 @@ const hwPublicGroups=['posts','characters','profiles','social','settings','music
 const hwPublicFields=['posts','characters','profiles','likes','follows','userFollows','trends','castIds','characterLikes','musicLibrary'];
 let hwPublicLoading=null,hwPublicLoadedScope='',hwPublicVersions={},hwPublicKnownGroups=new Set();
 let hwPostDeltaCursor=null,hwPostDeltaLastMode='full';
+const hwRootBatchSize=24;
+let hwRootOffset=0,hwRootHasMore=false,hwRootLoading=null,hwRootSnapshotReady=false;
+const hwLoadedThreads=new Set(),hwLoadedProfileTabs=new Set();
+let hwPostsAuxLoading=null;
+function hwMergePostRows(rows,replace=false){
+ const next=new Map((replace?[]:cache.posts).map(p=>[String(p.id),p]));
+ for(const row of rows||[])next.set(String(row.id),row);
+ cache.posts=[...next.values()];
+}
+async function hwFetchRootBatch(offset=0){
+ const {data,error}=await C.from('hw_posts').select('*').is('parent_id',null)
+  .order('story_at',{ascending:false}).order('created_at',{ascending:false})
+  .range(offset,offset+hwRootBatchSize-1);
+ if(error)throw error;
+ return data||[];
+}
+async function hwLoadMoreRootRows(){
+ if(hwRootLoading)return hwRootLoading;
+ if(!hwRootHasMore)return [];
+ const task=(async()=>{
+  const batch=await hwFetchRootBatch(hwRootOffset);
+  hwRootOffset+=batch.length;
+  hwRootHasMore=batch.length===hwRootBatchSize;
+  hwMergePostRows(batch);
+  void hwPublicPersist();
+  return batch;
+ })();
+ hwRootLoading=task;
+ try{return await task}finally{if(hwRootLoading===task)hwRootLoading=null}
+}
+async function hwEnsureThread(postId){
+ if(!postId||!C||hwLoadedThreads.has(postId))return;
+ const id=String(postId);
+ try{
+  const {data,error}=await C.rpc('hw_public_thread',{p_post_id:id});
+  if(error)throw error;
+  if(!data?.length){
+   const fallback=await C.from('hw_posts').select('*').eq('id',id).maybeSingle();
+   if(fallback.error)throw fallback.error;
+   if(fallback.data)hwMergePostRows([fallback.data]);
+  }else{
+   hwMergePostRows(data);
+   for(const p of data)hwLoadedThreads.add(String(p.id));
+  }
+  hwLoadedThreads.add(id);
+  if(state.view==='post'&&state.postId===id)hwPublicRenderRespectingDraft();
+  void hwPublicPersist();
+ }catch(error){console.warn('按需读取帖子评论失败',error);if(state.view==='post'&&state.postId===id)toast('评论读取暂不可用，请稍后重试');}
+}
+async function hwEnsureProfilePosts(kind,id,tab='posts'){
+ if(!C||!id)return;
+ const key=[kind,id,tab].join(':');
+ if(hwLoadedProfileTabs.has(key))return;
+ try{
+  let query=C.from('hw_posts').select('*');
+  if(kind==='character')query=query.eq('author_kind','character').eq('character_id',id);
+  else query=query.eq('author_kind','user').eq('user_id',id);
+  if(tab==='posts')query=query.is('parent_id',null);
+  if(tab==='replies')query=query.not('parent_id','is',null);
+  if(tab==='media')query=query.is('parent_id',null).or('image_url.not.is.null,audio_url.not.is.null');
+  if(tab==='likes'){
+   // Likes use their own relation, never load the entire public post history.
+   const {data:liked,error:likedError}=await C.from('hw_likes').select('post_id').eq('user_id',id).limit(200);
+   if(likedError)throw likedError;
+   const ids=(liked||[]).map(x=>x.post_id);
+   if(!ids.length){hwLoadedProfileTabs.add(key);return}
+   query=C.from('hw_posts').select('*').in('id',ids);
+  }
+  const {data,error}=await query.order('story_at',{ascending:false}).limit(150);
+  if(error)throw error;
+  hwMergePostRows(data||[]);
+  hwLoadedProfileTabs.add(key);
+  if(state.view==='profile'&&state.profileKind===kind&&state.profileId===id&&state.profileTab===tab)hwPublicRenderRespectingDraft();
+  void hwPublicPersist();
+ }catch(error){console.warn('按需读取人物主页失败',error)}
+}
+async function hwEnsureAuxPosts(view){
+ if(!C||!state.user||hwPostsAuxLoading)return;
+ const task=(async()=>{
+  try{
+   let rows=[];
+   if(view==='bookmarks'){
+    const ids=cache.bookmarks.filter(x=>x.user_id===state.user.id).map(x=>x.post_id);
+    for(let i=0;i<ids.length;i+=80){
+     const {data,error}=await C.from('hw_posts').select('*').in('id',ids.slice(i,i+80));
+     if(error)throw error;rows.push(...(data||[]));
+    }
+   }else if(view==='unread'&&hwUnread.baselineAt){
+    const {data,error}=await C.from('hw_posts').select('*').gt('published_at',hwUnread.baselineAt)
+     .order('published_at',{ascending:false}).limit(300);
+    if(error)throw error;rows=data||[];
+   }else return;
+   hwMergePostRows(rows);
+   if(state.view===view)hwPublicRenderRespectingDraft();
+   void hwPublicPersist();
+  }catch(error){console.warn('按需读取书签/未读记录失败',error)}
+ })();
+ hwPostsAuxLoading=task;
+ try{await task}finally{if(hwPostsAuxLoading===task)hwPostsAuxLoading=null}
+}
+
 let hwLikeDeltaCursor=null;
 
 const hwPublicScope=()=>String(state.user?.id||'guest');
 function hwPublicPack(){const result={};for(const k of hwPublicFields)result[k]=cache[k]??null;return result}
 async function hwPublicPersist(){
  if(hwPublicLoadedScope!==hwPublicScope()||hwPublicKnownGroups.size!==hwPublicGroups.length)return;
- try{await window.HWPublicSnapshot?.write(hwPublicLoadedScope,{...hwPublicVersions},hwPublicPack(),hwPostDeltaCursor,hwLikeDeltaCursor)}catch(e){console.warn('本地动态保存失败',e)}
+ try{await window.HWPublicSnapshot?.write(hwPublicLoadedScope,{...hwPublicVersions},hwPublicPack(),hwPostDeltaCursor,hwLikeDeltaCursor,hwRootOffset,hwRootHasMore)}catch(e){console.warn('本地动态保存失败',e)}
 }
 function hwPublicAdopt(rows){
  const changed=Object.keys(rows).some(k=>JSON.stringify(cache[k]??null)!==JSON.stringify(rows[k]??null));
@@ -1777,11 +1878,13 @@ async function hwFetchPostsIncrementally(){
  // Read the cursor BEFORE the full snapshot; any concurrent write remains observable.
  let startingCursor=null;
  try{startingCursor=await hwPostChangeHead()}catch(error){console.warn('帖子变更游标读取失败',error)}
- const {data,error}=await C.from('hw_posts').select('*').order('created_at',{ascending:false}).limit(3000);
- if(error)throw error;
+ const data=await hwFetchRootBatch(0);
+ hwRootOffset=data.length;
+ hwRootHasMore=data.length===hwRootBatchSize;
+ hwRootSnapshotReady=true;
  hwPostDeltaCursor=startingCursor;
- hwPostDeltaLastMode='full';
- return {posts:data||[]};
+ hwPostDeltaLastMode='paged';
+ return {posts:data};
 }
 // Social group changes can be pure likes, follows, or a mixture.
 // Apply only confirmed pure-like deltas; other changes safely refresh the whole group.
@@ -1847,7 +1950,7 @@ async function hwFetchPublicGroup(group,remoteVersion=null){
 }
 async function hwRestorePublicCache(scope){
  if(hwPublicLoadedScope===scope)return;
- hwPublicLoadedScope=scope;hwPublicVersions={};hwPublicKnownGroups=new Set();hwPostDeltaCursor=null;hwLikeDeltaCursor=null;
+ hwPublicLoadedScope=scope;hwPublicVersions={};hwPublicKnownGroups=new Set();hwPostDeltaCursor=null;hwLikeDeltaCursor=null;hwRootOffset=0;hwRootHasMore=false;hwRootSnapshotReady=false;hwLoadedThreads.clear();hwLoadedProfileTabs.clear();
  let item=null;
  try{item=await window.HWPublicSnapshot?.read(scope)}catch(e){console.warn('本地缓存不可读',e)}
  if(scope!==hwPublicScope()||scope!==hwPublicLoadedScope)return;
@@ -1857,6 +1960,9 @@ async function hwRestorePublicCache(scope){
  hwPublicAdopt(data);hwPublicVersions={...versions};hwPublicKnownGroups=new Set(hwPublicGroups);
  hwPostDeltaCursor=Number.isSafeInteger(item.postDeltaCursor)&&item.postDeltaCursor>=0?item.postDeltaCursor:null;
  hwLikeDeltaCursor=Number.isSafeInteger(item.likeDeltaCursor)&&item.likeDeltaCursor>=0?item.likeDeltaCursor:null;
+ hwRootOffset=Number.isSafeInteger(item.rootOffset)?item.rootOffset:data.posts.filter(p=>!p.parent_id).length;
+ hwRootHasMore=typeof item.rootHasMore==='boolean'?item.rootHasMore:hwRootOffset>=hwRootBatchSize;
+ hwRootSnapshotReady=true;
  setNotice('');renderPublicTrends();
  if(!(state.editingProfile&&state.view==='profile'&&state.profileKind==='user'))renderPage();
 }
