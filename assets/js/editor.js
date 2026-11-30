@@ -4209,7 +4209,7 @@ $('xNavLinks').addEventListener('click',e=>{
     // Developer home uses the original timeline layout, not a second dashboard.
     state.hwSelectedPost=null;state.viewMode='thread';
     syncFields();persist();render();
-    window.hwDevCloudFeed?.refresh().catch(err=>console.warn('玩家帖子读取失败',err));
+    // Reuse the subscribed local cloud snapshot; navigation alone needs no network read.
   }else if(hwDevFeedPage&&nav){hwDevFeedPage='';hwDevFeedFocus='';}
 },true);
 $('feedContent').addEventListener('click',e=>{
