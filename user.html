@@ -932,7 +932,7 @@ function hwImageAttrs(value,kind='post'){
  const path=url.slice(prefix.length);
  const sizes=kind==='avatar'?[96,192,320]:kind==='cover'?[160,320,640]:[360,720,1080];
  const params=kind==='avatar'?'(max-width:600px) 48px, 80px':kind==='cover'?'(max-width:600px) 96px, 160px':'(max-width:640px) 92vw, 600px';
- const variant=w=>prefix+'tr:w-'+w+',q-78/'+path;
+ const variant=w=>prefix+'tr:w-'+w+',c-at_max,q-78,f-auto/'+path;
  return 'src="'+E(variant(sizes[1]))+'" srcset="'+sizes.map(w=>E(variant(w))+' '+w+'w').join(', ')+'" sizes="'+params+'" data-hw-original="'+safe+'"';
 }
 function avatar(url,name,kind=''){const cls=kind==='big'?'avatar big':'avatar';return url?`<img class="${cls}" ${hwImageAttrs(url,'avatar')} alt="${E(name)}" loading="lazy" decoding="async" crossorigin="anonymous">`:`<span class="${cls} placeholder" aria-label="${E(name)}">${E(shortName(name))}</span>`}
