@@ -534,6 +534,7 @@ function capturePagePosition(){
 }
 // Lightweight same-tab navigation snapshot. Only view metadata, never passwords,
 // authenticated records, post bodies or image/audio bytes.
+let hwClientFirstPaintFallback=0;
 const hwClientViewKey='hw-client-view-v1';
 let hwClientBootRestoring=true,hwClientBootView=null,hwClientViewTimer=0,hwClientUserNavigated=false;
 function hwClientReadView(){
@@ -2111,6 +2112,7 @@ async function hwRestorePublicCache(scope){
  }
  hwRootSnapshotReady=true;
  setNotice('');renderPublicTrends();
+ clearTimeout(hwClientFirstPaintFallback);
  if(!(state.editingProfile&&state.view==='profile'&&state.profileKind==='user')){renderPage();hwClientRestoreFirstViewport();}
 }
 async function loadPublic(silent=false){
@@ -2791,8 +2793,12 @@ if(hwClientHash&&hwClientBootView){
  else if(state.view==='profile')state.profileTab=['posts','replies','media','likes'].includes(saved.profileTab)?saved.profileTab:'posts';
 }
 if('scrollRestoration' in history)history.scrollRestoration='manual';
-renderPage();
+// Give IndexedDB a short head start: avoid painting an empty feed immediately
+// before its cached posts appear. Fall back promptly on cold/new browsers.
+document.body.classList.toggle('dark',state.theme==='dark');
+hwClientFirstPaintFallback=setTimeout(()=>{renderPage();hwClientRestoreFirstViewport()},180);
 loadPublic().then(()=>{
+ clearTimeout(hwClientFirstPaintFallback);
  hwClientRestoreFirstViewport();
  if(state.view==='post')return hwEnsureThread(state.postId);
  if(state.view==='profile')return hwEnsureProfilePosts(state.profileKind,state.profileId,state.profileTab||'posts');
