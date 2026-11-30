@@ -1018,6 +1018,12 @@ function shortName(s){return Array.from(String(s||'?')).slice(0,2).join('').toUp
 // The database always stores the canonical original URL for sharing and GC.
 function hwImageAttrs(value,kind='post'){
  const url=String(value||''),safe=E(url);
+ // WITCHES' BAZAAR: render the original banner file, exactly as in the
+ // developer editor. The general 160/320/640px cover thumbnails blur
+ // its detailed lettering on the player's wide profile header.
+ // Restrict this exception to this one verified cover asset only.
+ if(kind==='cover'&&url==='https://ik.imagekit.io/hogwartssocial/hogwarts/legacy/hw-public/admin/5a29408e-b706-4473-b5c1-19757d9ad2d2/f2005c7f-53ed-4d93-819b-6b9f12c7c6eb.jpg')
+  return 'src="'+safe+'" data-hw-original="'+safe+'"';
  const prefix='https://ik.imagekit.io/hogwartssocial/';
  if(!url.startsWith(prefix)||/\.gif(?:[?#]|$)/i.test(url)||url.includes('/tr:'))
   return 'src="'+safe+'"';
