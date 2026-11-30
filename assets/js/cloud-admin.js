@@ -1050,11 +1050,15 @@ let v32AutoReloadTimer=0,v32LastFocusReloadAt=0;
 function v32ScheduleAutoReload(){
  if(!admin||document.hidden)return;
  clearTimeout(v32AutoReloadTimer);
- v32AutoReloadTimer=setTimeout(()=>v32Reload().catch(console.warn),800);
+ v32AutoReloadTimer=setTimeout(()=>v32Reload().catch(console.warn),1200);
 }
-if(H.client)H.client.channel('hw-v32-post-monitor')
- .on('postgres_changes',{event:'*',schema:'public',table:'hw_posts'},v32ScheduleAutoReload)
- .on('postgres_changes',{event:'*',schema:'public',table:'hw_characters'},v32ScheduleAutoReload)
+// Listen to revision changes rather than receiving full post/comment payloads.
+if(H.client)H.client.channel('hw-v32-revision-monitor')
+ .on('postgres_changes',{event:'UPDATE',schema:'public',table:'hw_public_cache_versions'},payload=>{
+  const group=payload.new?.group_name;
+  if(group==='posts'||group==='characters'||group==='profiles')v32ScheduleAutoReload();
+  if(group==='music')window.dispatchEvent(new Event('hw-dev-music-library-changed'));
+ })
  .subscribe();
 window.addEventListener('focus',()=>{
  if(!admin||Date.now()-v32LastFocusReloadAt<30000)return;
