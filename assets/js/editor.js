@@ -4183,13 +4183,13 @@ render=function(){
     if(!state.hwSelectedPost&&state.viewMode==='thread'){
       hwDevFeedPage='home';hwDevFeedFocus='';hwDevFeedExpanded='';
       $('postHeader').textContent='首页';
-      $('feedContent').innerHTML=hwDevFeedHTML().replace(/<img\\b(?![^>]*\\bloading=)/gi,'<img loading="lazy" decoding="async"');
+      $('feedContent').innerHTML=hwDevFeedHTML().replace(/<img\b(?![^>]*\bloading=)/gi,'<img loading="lazy" decoding="async"');
     }else hwDevMusicRefreshGallery();
     return;
   }
   $('postHeader').textContent=hwDevFeedPage==='home'?'首页':'帖子与评论';
   $('backArrow').innerHTML='';
-  $('feedContent').innerHTML=hwDevFeedHTML().replace(/<img\\b(?![^>]*\\bloading=)/gi,'<img loading="lazy" decoding="async"');
+  $('feedContent').innerHTML=hwDevFeedHTML().replace(/<img\b(?![^>]*\bloading=)/gi,'<img loading="lazy" decoding="async"');
   const first=$('xNavLinks')?.querySelector('.x-nav-link');
   if(first)first.classList.add('active');
 };
