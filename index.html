@@ -275,7 +275,7 @@ if(!window.supabase||typeof window.supabase.createClient!=='function'){
 // Share the player-side cache of immutable public images with developer previews.
 if('serviceWorker' in navigator&&location.protocol==='https:'){
  window.addEventListener('load',()=>{
-  navigator.serviceWorker.register('./hw-media-sw.js').catch(error=>console.warn('公开图片缓存不可用',error));
+  navigator.serviceWorker.register('./hw-media-sw.js?v=imagekit-read-cutover-20261130',{updateViaCache:'none'}).catch(error=>console.warn('公开图片缓存不可用',error));
  },{once:true});
 }
 </script>
