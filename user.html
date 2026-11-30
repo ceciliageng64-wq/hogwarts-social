@@ -550,28 +550,56 @@ function hwClientSaveView(){
  const x={version:1,view,postId:state.postId||'',profileKind:state.profileKind,
   profileId:state.profileId||'',profileTab:state.profileTab||'posts',
   scrollY:p.scrollY,anchorId:p.anchorId,offset:p.offset,
+  feedShown:typeof hwFeedPaging!=='undefined'?hwFeedPaging.shown:12,
   savedAt:Date.now()};
  try{sessionStorage.setItem(hwClientViewKey,JSON.stringify(x))}catch(e){}
 }
 function hwClientScheduleSaveView(){
- if(hwClientBootRestoring)return;
+ if(hwClientBootRestoring||hwClientResumePosition)return;
  clearTimeout(hwClientViewTimer);
  hwClientViewTimer=setTimeout(hwClientSaveView,160);
 }
 function hwClientRestoreFirstViewport(){
  if(!hwClientBootRestoring)return;
- hwClientBootRestoring=false;
  const saved=hwClientBootView;
- if(!saved||hwClientUserNavigated)return;
- const position={view:saved.view,scrollY:saved.scrollY||0,anchorId:saved.anchorId||'',offset:saved.offset||0};
- restorePagePosition(position);
- // Images and fonts may change card heights after first paint.
- requestAnimationFrame(()=>restorePagePosition(position));
+ if(!saved||hwClientUserNavigated){hwClientBootRestoring=false;return;}
+ // Keep the saved anchor until the cached batch and logged-in state finish
+ // painting. Do not overwrite it with a transient scrollY=0 snapshot.
+ hwClientBootRestoring=false;
+ hwClientResumePosition={view:saved.view,scrollY:saved.scrollY||0,
+  anchorId:saved.anchorId||'',offset:saved.offset||0};
+ hwClientApplyResumePosition();
 }
 window.addEventListener('scroll',hwClientScheduleSaveView,{passive:true});
-window.addEventListener('pagehide',()=>{clearTimeout(hwClientViewTimer);hwClientBootRestoring=false;hwClientSaveView()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(hwClientViewTimer);hwClientBootRestoring=false;hwClientSaveView()}});
+window.addEventListener('pagehide',()=>{clearTimeout(hwClientViewTimer);if(!hwClientBootRestoring&&!hwClientResumePosition)hwClientSaveView()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(hwClientViewTimer);if(!hwClientBootRestoring&&!hwClientResumePosition)hwClientSaveView()}});
 document.addEventListener('click',()=>setTimeout(hwClientScheduleSaveView,0),true);
+let hwClientResumePosition=null,hwClientResumeAttempts=0;
+function hwClientApplyResumePosition(){
+ const saved=hwClientResumePosition;
+ if(!saved||hwClientUserNavigated||state.view!==saved.view){hwClientResumePosition=null;return}
+ if(state.view==='feed'&&saved.anchorId){
+  const roots=hwFeedPosts();
+  const index=roots.findIndex(x=>String(x.id)===String(saved.anchorId));
+  if(index>=0&&index>=hwFeedPaging.shown){
+   hwFeedPaging.shown=Math.min(240,Math.ceil((index+1)/12)*12);
+   renderPage();
+  }
+ }
+ const anchor=saved.anchorId?document.querySelector('#content .post[data-post-id="'+CSS.escape(saved.anchorId)+'"]'):null;
+ const found=!!anchor;
+ if(found)window.scrollTo({top:Math.max(0,window.scrollY+anchor.getBoundingClientRect().top-saved.offset),behavior:'instant'});
+ else window.scrollTo({top:Math.max(0,saved.scrollY),behavior:'instant'});
+ if(found||++hwClientResumeAttempts>10){
+  // Re-apply after image layout settles, then release scroll persistence.
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+   const next=saved.anchorId?document.querySelector('#content .post[data-post-id="'+CSS.escape(saved.anchorId)+'"]'):null;
+   if(next)window.scrollTo({top:Math.max(0,window.scrollY+next.getBoundingClientRect().top-saved.offset),behavior:'instant'});
+   hwClientResumePosition=null;
+   hwClientSaveView();
+  }));
+ }else setTimeout(hwClientApplyResumePosition,120);
+}
 function restorePagePosition(saved){
  if(!saved)return;
  requestAnimationFrame(()=>requestAnimationFrame(()=>{
@@ -2136,7 +2164,8 @@ function hwPublicRenderRespectingDraft(){
  hwPendingPublicPaint=false;
  const saved=capturePagePosition();
  renderPage();
- if(saved.view===state.view)restorePagePosition(saved);
+ if(hwClientResumePosition)hwClientApplyResumePosition();
+ else if(saved.view===state.view)restorePagePosition(saved);
 }
 document.addEventListener('focusout',()=>{
  if(!hwPendingPublicPaint)return;
@@ -2544,7 +2573,8 @@ async function handleAction(action,el){const id=el.dataset.id;
  }}
 async function setAuthState(user){state.user=user||null;state.loggedIn=!!user;state.authReady=true;state.myProfile=null;cache.mentions=[];cache.userFollows=[];hwUnreadReset();
  if(user){try{state.myProfile=await H.ensureUserProfile();await loadPrivate();}catch(e){setNotice('已登录，但建立个人资料失败：'+H.errMsg(e)+'。请确认 SQL 已运行。')}}else{cache.bookmarks=[];cache.conversations=[];cache.messages=[];state.dmConversationId='';if(state.view==='profile'&&state.profileKind==='user')state.view='feed';}
- await loadPublic();await hwUnreadInitialize();await hwLoadMentions();renderPage();}
+ await loadPublic();await hwUnreadInitialize();await hwLoadMentions();renderPage();
+ if(hwClientResumePosition)hwClientApplyResumePosition();}
 function subscribe(){if(!C)return;
  if(publicChannel)C.removeChannel(publicChannel);
  // All public events are coalesced. Revision checks decide what actually changed.
@@ -2778,6 +2808,8 @@ if(!hwClientHash&&hwClientBootView&&Date.now()-hwClientBootView.savedAt<7*864000
  if(['feed','post','profile','explore','bookmarks','unread'].includes(saved.view)){
   state.view=saved.view;
   if(saved.view==='post'&&saved.postId)state.postId=saved.postId;
+  if(saved.view==='feed'&&Number(saved.feedShown)>12)
+   hwFeedPaging.shown=Math.max(12,Math.min(240,Math.ceil(saved.feedShown/12)*12));
   if(saved.view==='profile'&&saved.profileId&&['character','user'].includes(saved.profileKind)){
    state.profileKind=saved.profileKind;state.profileId=saved.profileId;
    state.profileTab=['posts','replies','media','likes'].includes(saved.profileTab)?saved.profileTab:'posts';
