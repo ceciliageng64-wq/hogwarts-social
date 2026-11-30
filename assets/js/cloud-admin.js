@@ -214,12 +214,16 @@ $('hwMusicPublish').onclick=async()=>{
  if(!mp3.size||mp3.size>20*1024*1024){hwMusicStatus('MP3 必须小于 20 MB。',true);return;}
  if(cover){try{hwMusicCoverCheck(cover);}catch(e){hwMusicStatus(e.message,true);return;}}
  const button=$('hwMusicPublish');if(button.disabled)return;button.disabled=true;
- const filePath='admin/'+H.user.id+'/'+crypto.randomUUID()+'.mp3';let uploaded=false,published=false;
+ const filePath='admin/'+H.user.id+'/'+crypto.randomUUID()+'.mp3';let uploaded=false,published=false,legacyAudio=false;
  try{
   hwMusicStatus('正在上传 MP3，请勿关闭页面…');
-  const uploadedResult=await u().storage.from('hw-audio').upload(filePath,mp3,{contentType:'audio/mpeg',upsert:false,cacheControl:'3600'});
-  if(uploadedResult.error)throw uploadedResult.error;uploaded=true;
-  const audioUrl=u().storage.from('hw-audio').getPublicUrl(filePath).data.publicUrl;
+  let audioUrl=await window.HWImageKitMedia?.uploadMusic(u(),mp3);
+  if(!audioUrl){
+   const uploadedResult=await u().storage.from('hw-audio').upload(filePath,mp3,{contentType:'audio/mpeg',upsert:false,cacheControl:'3600'});
+   if(uploadedResult.error)throw uploadedResult.error;
+   uploaded=true;legacyAudio=true;
+   audioUrl=u().storage.from('hw-audio').getPublicUrl(filePath).data.publicUrl;
+  }
   hwMusicStatus('音频上传完成，正在发布歌曲帖…');
   const coverUrl=cover?await H.uploadPublic(cover,'admin'):null;
   const {error}=await u().from('hw_posts').insert({
@@ -234,7 +238,7 @@ $('hwMusicPublish').onclick=async()=>{
   hwMusicStatus('✅ 发布成功，玩家端可以播放这首歌。');
   await v32Reload().catch(e=>console.warn('歌曲已发布，时间线刷新失败',e));
  }catch(e){
-  if(uploaded&&!published){try{await u().storage.from('hw-audio').remove([filePath]);}catch(cleanupError){console.warn('音频上传清理失败',cleanupError);}}
+  if(legacyAudio&&uploaded&&!published){try{await u().storage.from('hw-audio').remove([filePath]);}catch(cleanupError){console.warn('音频上传清理失败',cleanupError);}}
   hwMusicStatus('发布失败：'+H.errMsg(e),true);
  }finally{button.disabled=false;}
 };
@@ -516,12 +520,17 @@ window.hwDevCloudFeed={
   try{
    if(coverFile)updates.image_url=await H.uploadPublic(coverFile,'admin');
    if(audioFile){
-    uploadedAudioPath='admin/'+H.user.id+'/'+crypto.randomUUID()+'.mp3';
-    const audio=await u().storage.from('hw-audio').upload(uploadedAudioPath,audioFile,{
-      cacheControl:'3600',upsert:false,contentType:'audio/mpeg'
-    });
-    if(audio.error)throw audio.error;
-    updates.audio_url=u().storage.from('hw-audio').getPublicUrl(uploadedAudioPath).data.publicUrl;
+    const imageKitAudio=await window.HWImageKitMedia?.uploadMusic(u(),audioFile);
+    if(imageKitAudio){
+     updates.audio_url=imageKitAudio;
+    }else{
+     uploadedAudioPath='admin/'+H.user.id+'/'+crypto.randomUUID()+'.mp3';
+     const audio=await u().storage.from('hw-audio').upload(uploadedAudioPath,audioFile,{
+       cacheControl:'3600',upsert:false,contentType:'audio/mpeg'
+     });
+     if(audio.error)throw audio.error;
+     updates.audio_url=u().storage.from('hw-audio').getPublicUrl(uploadedAudioPath).data.publicUrl;
+    }
    }
    const {data,error}=await u().from('hw_posts').update(updates)
     .eq('id',id).eq('author_kind','character').is('parent_id',null)
