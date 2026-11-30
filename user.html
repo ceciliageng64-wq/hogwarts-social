@@ -2317,15 +2317,8 @@ async function hwRefreshFollowRelations(sharedVersions=null){
   if(hwPublicLoading)return;
   const versions=sharedVersions||await hwReadPublicVersions();
   if(hwPublicKnownGroups.has('social')&&hwPublicVersions.social===versions.social)return;
-  const [likes,characters,players]=await Promise.all([
-   C.from('hw_likes').select('post_id,user_id').limit(10000),
-   hwAllFollowRows('hw_follows','user_id,character_id','user_id','character_id'),
-   hwAllFollowRows('hw_user_follows','follower_user_id,followed_user_id','follower_user_id','followed_user_id')
-  ]);
-  if(likes.error||characters.error||players.error)throw likes.error||characters.error||players.error;
-  cache.likes=likes.data||[];
-  cache.follows=characters.data||[];
-  cache.userFollows=players.data||[];
+  const social=await hwFetchSocialOptimized(versions.social);
+  hwPublicAdopt(social);
   hwPublicKnownGroups.add('social');hwPublicVersions.social=versions.social;
   void hwPublicPersist();
   hwProfileFollowerTick();
