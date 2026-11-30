@@ -503,7 +503,7 @@ window.HWCloud={PROJECT_URL,PUBLISHABLE_KEY,client,ready,onAuth,get user(){retur
 })();
 
 </script>
-<script src="./assets/js/public-snapshot-cache.js"></script>
+<script src="./assets/js/public-snapshot-cache.js?v=gg-delta-cursor-1"></script>
 <script>
 /* V27 联网用户界面：游客可读，互动时 Supabase Auth 登录。
  * 数据库的 RLS 才是真正的权限边界，不依赖隐藏按钮。
@@ -1722,7 +1722,7 @@ const hwPublicScope=()=>String(state.user?.id||'guest');
 function hwPublicPack(){const result={};for(const k of hwPublicFields)result[k]=cache[k]??null;return result}
 async function hwPublicPersist(){
  if(hwPublicLoadedScope!==hwPublicScope()||hwPublicKnownGroups.size!==hwPublicGroups.length)return;
- try{await window.HWPublicSnapshot?.write(hwPublicLoadedScope,{...hwPublicVersions},hwPublicPack())}catch(e){console.warn('本地动态保存失败',e)}
+ try{await window.HWPublicSnapshot?.write(hwPublicLoadedScope,{...hwPublicVersions},hwPublicPack(),hwPostDeltaCursor)}catch(e){console.warn('本地动态保存失败',e)}
 }
 function hwPublicAdopt(rows){
  const changed=Object.keys(rows).some(k=>JSON.stringify(cache[k]??null)!==JSON.stringify(rows[k]??null));
@@ -1823,6 +1823,7 @@ async function hwRestorePublicCache(scope){
  if(!data||!versions||hwPublicFields.some(k=>!(k in data))||hwPublicGroups.some(g=>!versions[g]))return;
  if(!Array.isArray(data.posts)||!Array.isArray(data.characters)||!Array.isArray(data.profiles)||!Array.isArray(data.musicLibrary))return;
  hwPublicAdopt(data);hwPublicVersions={...versions};hwPublicKnownGroups=new Set(hwPublicGroups);
+ hwPostDeltaCursor=Number.isSafeInteger(item.postDeltaCursor)&&item.postDeltaCursor>=0?item.postDeltaCursor:null;
  setNotice('');renderPublicTrends();
  if(!(state.editingProfile&&state.view==='profile'&&state.profileKind==='user'))renderPage();
 }
