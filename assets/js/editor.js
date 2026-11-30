@@ -3481,7 +3481,7 @@ function hwRepairSwappedAdrianTemplate(){
 let hwDevFeedPage='home', hwDevFeedFocus='', hwDevFeedExpanded='', hwDevLastDeletedPost=null;
 let hwDevFeedShown=24;const hwDevFeedStep=24;
 const hwDevPrevRender=render;
-window.addEventListener('hw-dev-cloud-refreshed',()=>{if(state.clientMode!=='developer')return;if(['home','player-profile'].includes(hwDevFeedPage))render();else if(!hwDevFeedPage)hwDevMusicRefreshGallery();});
+window.addEventListener('hw-dev-cloud-refreshed',()=>{if(state.clientMode!=='developer')return;if(['home','player-profile'].includes(hwDevFeedPage))render();else if(!hwDevFeedPage||hwDevFeedPage==='local-profile')hwDevMusicRefreshGallery();});
 function hwDevFeedEdit(ref){
   if(!ref||ref.type==='main'){
    hwDevFeedPage='home';hwDevFeedFocus='';render();return;
@@ -4057,7 +4057,7 @@ function hwDevMusicEditForm(post){
   +'</form>';
 }
 function hwDevMusicGallery(){
- if(state.clientMode!=='developer'||hwDevFeedPage)return '';
+ if(state.clientMode!=='developer'||(hwDevFeedPage&&hwDevFeedPage!=='local-profile'))return '';
  const isProfile=state.viewMode==='profile';
  if(state.viewMode!=='thread'&&!isProfile)return '';
  if(isProfile&&!['posts','media'].includes(state.profileTab||'posts'))return '';
@@ -4069,7 +4069,7 @@ function hwDevMusicGallery(){
   +songs.map(p=>hwDevCloudCard(p,false,true)).join('')+'</section>';
 }
 function hwDevMusicRefreshGallery(){
- if(state.clientMode!=='developer'||hwDevFeedPage)return;
+ if(state.clientMode!=='developer'||(hwDevFeedPage&&hwDevFeedPage!=='local-profile'))return;
  const host=$('feedContent');if(!host)return;
  // Do not replace form fields in the middle of typing or selecting a file.
  if(document.activeElement?.closest?.('[data-hw-dev-music-editor]'))return;
@@ -4669,6 +4669,7 @@ function hwDevRenderCharacterProfile(){
  $('postHeader').textContent=pvOwner()?.name||'个人主页';
  $('backArrow').innerHTML=icon('back','backicon');
  pvFillControls();
+ hwDevMusicRefreshGallery();
  const links=$('xNavLinks').querySelectorAll('.x-nav-link');
  links.forEach((link,i)=>{
   link.classList.toggle('active',i===5);
