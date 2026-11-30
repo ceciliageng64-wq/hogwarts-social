@@ -1834,6 +1834,30 @@ async function loadPublic(silent=false){
  const task=hwFetchPublic(silent,scope);hwPublicLoading=task;
  try{return await task}finally{if(hwPublicLoading===task)hwPublicLoading=null}
 }
+// Keep the reader's scroll anchor and do not destroy text they are currently typing.
+let hwPendingPublicPaint=false;
+function hwPublicRenderRespectingDraft(){
+ if(state.editingProfile&&state.view==='profile'&&state.profileKind==='user')return;
+ const active=document.activeElement;
+ if(active&&document.getElementById('content')?.contains(active)&&
+    (active.matches('input,textarea,[contenteditable="true"]')||active.isContentEditable)){
+  hwPendingPublicPaint=true;return;
+ }
+ hwPendingPublicPaint=false;
+ const saved=capturePagePosition();
+ renderPage();
+ if(saved.view===state.view)restorePagePosition(saved);
+}
+document.addEventListener('focusout',()=>{
+ if(!hwPendingPublicPaint)return;
+ setTimeout(()=>{
+  if(!hwPendingPublicPaint)return;
+  const active=document.activeElement;
+  if(active&&document.getElementById('content')?.contains(active)&&
+     (active.matches('input,textarea,[contenteditable="true"]')||active.isContentEditable))return;
+  hwPublicRenderRespectingDraft();
+ },100);
+},true);
 async function hwFetchPublic(silent,scope){
  if(!C){setNotice('Supabase 客户端未加载，请检查网络。');return}
  try{
@@ -1867,7 +1891,7 @@ async function hwFetchPublic(silent,scope){
    setNotice('');
    if(changed||!silent){
     renderPublicTrends();
-    if(!(state.editingProfile&&state.view==='profile'&&state.profileKind==='user'))renderPage();
+    hwPublicRenderRespectingDraft();
    }
    if(remote)void hwPublicPersist();
   }
