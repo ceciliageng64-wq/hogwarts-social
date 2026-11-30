@@ -30,7 +30,7 @@ host.prepend(el);
 const styles=document.createElement('style');
 styles.textContent='#hwIndependentMusic input:not([type=file]),#hwIndependentMusic textarea{width:100%;box-sizing:border-box}#hwIndependentMusic label{display:grid;gap:4px}#hwIndependentMusic audio[hidden],#hwIndependentMusic input[hidden]{display:none!important}#hwIndependentMusic .hw-library-entry{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #eadbc4;overflow-wrap:anywhere}#hwIndependentMusic .hw-library-entry small{color:#6a7480;display:block}#hwIndependentMusic button:disabled{opacity:.55;cursor:wait}';
 document.head.append(styles);
-let category='general',submitting=false,previewUrl='';
+let category='general',submitting=false,previewUrl='',musicRows=new Map(),coverUpdating=new Set();
 function status(text,error=false){const box=$('hwLibraryStatus');box.textContent=text;box.style.color=error?'#b42335':'#52616b';}
 function getClient(){if(!H.client)throw Error('云端尚未连接');return H.client;}
 async function allowed(){if(!H.user||!await H.isAdmin())throw Error('请先登录有权限的开发者账号');}
@@ -42,9 +42,16 @@ async function reload(){
    .select('id,title,artist,category,cover_url,audio_url,created_at')
    .order('created_at',{ascending:false}).limit(200);
   if(error)throw error;
+  musicRows=new Map((data||[]).map(row=>[String(row.id),row]));
   $('hwLibraryItems').innerHTML=(data||[]).length?(data||[]).map(row=>
-   '<div class="hw-library-entry"><div style="min-width:0"><strong>'+E(row.category==='christmas'?'🎄 ':'🎵 ')+E(row.title)+'</strong><small>'+E(row.artist)+'</small></div>'
-    +'<button type="button" data-hw-library-delete="'+E(row.id)+'" data-title="'+E(row.title)+'" style="color:#b42335;flex:none">删除</button></div>'
+   '<div class="hw-library-entry">'
+    +'<div style="display:flex;align-items:center;gap:9px;min-width:0">'
+    +(row.cover_url?'<img src="'+E(row.cover_url)+'" alt="" loading="lazy" style="width:46px;height:46px;object-fit:cover;border-radius:7px;flex:none">':'<span style="width:46px;height:46px;border-radius:7px;background:#f0e6d6;display:grid;place-items:center;flex:none">🎵</span>')
+    +'<div style="min-width:0"><strong>'+E(row.category==='christmas'?'🎄 ':'🎵 ')+E(row.title)+'</strong><small>'+E(row.artist)+'</small></div></div>'
+    +'<div style="display:flex;gap:6px;align-items:center;flex:none">'
+    +'<button type="button" data-hw-library-cover="'+E(row.id)+'" style="font-size:12px">修改封面</button>'
+    +'<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-hw-library-cover-file="'+E(row.id)+'" hidden>'
+    +'<button type="button" data-hw-library-delete="'+E(row.id)+'" data-title="'+E(row.title)+'" style="color:#b42335">删除</button></div></div>'
   ).join(''):'音乐库尚无独立歌曲。';
  }catch(e){$('hwLibraryItems').textContent='音乐库读取失败：'+H.errMsg(e);}
 }
@@ -119,6 +126,12 @@ $('hwLibraryAudioFile').onchange=e=>{
 };
 $('hwLibraryReload').onclick=reload;
 $('hwLibraryItems').onclick=async e=>{
+ const coverButton=e.target.closest('[data-hw-library-cover]');
+ if(coverButton){
+  const id=coverButton.dataset.hwLibraryCover;
+  $('hwLibraryItems').querySelector('[data-hw-library-cover-file="'+CSS.escape(id)+'"]')?.click();
+  return;
+ }
  const button=e.target.closest('[data-hw-library-delete]');if(!button)return;
  const id=button.dataset.hwLibraryDelete,title=button.dataset.title;
  if(!confirm('确定从开发端独立音乐库永久删除《'+title+'》吗？\n客户端将不再显示这首歌，无法撤销。'))return;
@@ -135,6 +148,32 @@ $('hwLibraryItems').onclick=async e=>{
   button.disabled=false;
  }
 };
+$('hwLibraryItems').addEventListener('change',async e=>{
+ const input=e.target.closest('[data-hw-library-cover-file]');
+ if(!input)return;
+ const id=input.dataset.hwLibraryCoverFile,file=input.files?.[0];input.value='';
+ if(!file)return;
+ if(!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type)||!file.size||file.size>10*1024*1024){
+  status('封面须为 JPG、PNG、WEBP 或 GIF，且不超过 10 MB。',true);return;
+ }
+ if(coverUpdating.has(id))return;
+ try{
+  await allowed();
+  const row=musicRows.get(String(id));if(!row)throw Error('找不到这首歌曲，请刷新列表后重试');
+  coverUpdating.add(id);status('正在上传《'+row.title+'》的新封面…');
+  if(!window.HWImageKitMedia?.uploadMusicCover)throw Error('ImageKit 音乐封面上传服务未加载');
+  const url=await window.HWImageKitMedia.uploadMusicCover(getClient(),file);
+  if(!url)throw Error('封面上传失败，未修改歌曲记录');
+  const {data,error}=await getClient().from('hw_music_library').update({cover_url:url})
+   .eq('id',id).select('id,cover_url').maybeSingle();
+  if(error)throw error;
+  if(!data||data.cover_url!==url)throw Error('新封面未能保存到音乐库');
+  row.cover_url=url;
+  status('✅《'+row.title+'》封面已更新，歌曲音频和播放记录保持不变。');
+  await reload();
+ }catch(error){status('封面修改失败：'+H.errMsg(error),true);}
+ finally{coverUpdating.delete(id);}
+});
 $('hwIndependentMusicOpen')?.addEventListener('click',()=>{
  const panel=$('hw-cloud-panel');
  if(panel){panel.hidden=false;panel.dataset.collapsed='false';}
