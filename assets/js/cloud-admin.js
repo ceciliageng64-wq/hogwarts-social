@@ -574,7 +574,7 @@ async function v32ReadDelta(){
  if(v32DeltaCursor===null)return false;
  const {data:events,error}=await u().from('hw_post_change_log')
   .select('seq,post_id,operation').gt('seq',v32DeltaCursor).order('seq',{ascending:true}).limit(121);
- if(error||!events||events.length>120)return false;
+ if(error||!events||events.length>120||(events.length&&Number(events[0].seq)>v32DeltaCursor+1))return false;
  if(!events.length)return true;
  const ids=[...new Set(events.map(x=>String(x.post_id)).filter(Boolean))];
  const live=[];
