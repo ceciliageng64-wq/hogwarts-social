@@ -1929,6 +1929,10 @@ async function hwFetchPublic(silent,scope){
     hwPublicRenderRespectingDraft();
    }
    if(remote)void hwPublicPersist();
+   // If a new version arrived during the fetch, follow it up once after this batch.
+   if(hwPublicGroups.some(g=>hwPublicVersions[g]==='needs-refresh')){
+    setTimeout(()=>{if(document.hidden)hwPublicRealtimeDirty=true;else scheduleRefresh()},1800);
+   }
   }
   if(failed&&!gotAny)setNotice('网络暂时不稳定，已保存的内容仍可浏览。');
  }catch(error){
