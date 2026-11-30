@@ -1170,7 +1170,7 @@ async function hwOpenMention(id){
  }));
 }
 
-function postActions(post){const liked=ownLike(post.id),saved=ownBookmark(post.id);const ambient=hwAmbientStats(post),replyCount=repliesTo(post.id).length+metricNumber(post.metrics?.replies)+ambient.replies;
+function postActions(post){const liked=ownLike(post.id),saved=ownBookmark(post.id);const ambient=hwAmbientStats(post),replyCount=Math.max(repliesTo(post.id).length,hwReplyTotals.get(String(post.id))||0)+metricNumber(post.metrics?.replies)+ambient.replies;
  return `<div class="post-actions"><button data-action="reply" data-id="${E(post.id)}" title="回复"><span class="ic">${svg('reply')}</span>${formatNum(replyCount)}</button>
  <button data-action="repost" data-id="${E(post.id)}" title="转发或引用"><span class="ic">${svg('repeat')}</span>${formatNum(metricNumber(post.metrics?.reposts)+ambient.reposts)}</button>
  <button data-action="like" data-id="${E(post.id)}" class="${liked?'liked':''}" title="${liked?'取消喜欢':'喜欢'}"><span class="ic">${svg('heart')}</span>${likeCount(post)}</button>
@@ -1742,6 +1742,21 @@ let hwPostDeltaCursor=null,hwPostDeltaLastMode='full';
 const hwRootBatchSize=24;
 let hwRootOffset=0,hwRootHasMore=false,hwRootLoading=null,hwRootSnapshotReady=false;
 const hwLoadedThreads=new Set(),hwLoadedProfileTabs=new Set();
+const hwReplyTotals=new Map();
+async function hwRefreshReplyTotals(rows){
+ if(!C||!rows?.length)return;
+ const ids=[...new Set(rows.filter(p=>p&&!p.parent_id).map(p=>String(p.id)))];
+ if(!ids.length)return;
+ try{
+  for(let i=0;i<ids.length;i+=40){
+   const {data,error}=await C.rpc('hw_public_reply_counts',{p_ids:ids.slice(i,i+40)});
+   if(error)throw error;
+   for(const row of data||[])hwReplyTotals.set(String(row.root_id),Number(row.reply_count)||0);
+  }
+  if(state.view==='feed'||state.view==='post')hwPublicRenderRespectingDraft();
+ }catch(error){console.warn('评论数量读取失败，保留已有显示',error)}
+}
+
 let hwPostsAuxLoading=null;
 function hwMergePostRows(rows,replace=false){
  const next=new Map((replace?[]:cache.posts).map(p=>[String(p.id),p]));
@@ -1763,6 +1778,7 @@ async function hwLoadMoreRootRows(){
   hwRootOffset+=batch.length;
   hwRootHasMore=batch.length===hwRootBatchSize;
   hwMergePostRows(batch);
+  void hwRefreshReplyTotals(batch);
   void hwPublicPersist();
   return batch;
  })();
@@ -1903,6 +1919,8 @@ async function hwFetchPostsIncrementally(){
     for(const id of ids)next.delete(id);
     for(const row of live)next.set(String(row.id),row);
     hwPostDeltaCursor=Number(events.at(-1).seq);
+    // Small server-side aggregates keep reply badges accurate even when comments aren't loaded.
+    void hwRefreshReplyTotals([...next.values()].filter(p=>!p.parent_id));
     hwPostDeltaLastMode='delta';
     return {posts:[...next.values()]};
    }
@@ -1919,6 +1937,7 @@ async function hwFetchPostsIncrementally(){
  hwRootOffset=data.length;
  hwRootHasMore=data.length===hwRootBatchSize;
  hwRootSnapshotReady=true;
+ void hwRefreshReplyTotals(data);
  hwPostDeltaCursor=startingCursor;
  hwPostDeltaLastMode='paged';
  return {posts:data};
@@ -1987,7 +2006,7 @@ async function hwFetchPublicGroup(group,remoteVersion=null){
 }
 async function hwRestorePublicCache(scope){
  if(hwPublicLoadedScope===scope)return;
- hwPublicLoadedScope=scope;hwPublicVersions={};hwPublicKnownGroups=new Set();hwPostDeltaCursor=null;hwLikeDeltaCursor=null;hwRootOffset=0;hwRootHasMore=false;hwRootSnapshotReady=false;hwLoadedThreads.clear();hwLoadedProfileTabs.clear();hwProfilePaging.clear();
+ hwPublicLoadedScope=scope;hwPublicVersions={};hwPublicKnownGroups=new Set();hwPostDeltaCursor=null;hwLikeDeltaCursor=null;hwRootOffset=0;hwRootHasMore=false;hwRootSnapshotReady=false;hwLoadedThreads.clear();hwLoadedProfileTabs.clear();hwProfilePaging.clear();hwReplyTotals.clear();
  let item=null;
  try{item=await window.HWPublicSnapshot?.read(scope)}catch(e){console.warn('本地缓存不可读',e)}
  if(scope!==hwPublicScope()||scope!==hwPublicLoadedScope)return;
