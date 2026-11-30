@@ -1875,7 +1875,7 @@ async function hwEnsureProfilePosts(kind,id,tab='posts',more=false){
  }catch(error){console.warn('按页读取人物主页失败',error)}
  finally{hwProfileLoading.delete(key)}
 }
-async function hwEnsureAuxPosts(view){
+async function hwEnsureAuxPosts(view,more=false){
  if(!C||!state.user||hwPostsAuxLoading)return;
  const task=(async()=>{
   try{
@@ -1887,9 +1887,21 @@ async function hwEnsureAuxPosts(view){
      if(error)throw error;rows.push(...(data||[]));
     }
    }else if(view==='unread'&&hwUnread.baselineAt){
+    if(!more&&hwUnreadPageOffset>0)return;
+    if(more&&!hwUnreadHasMore)return;
+    const offset=hwUnreadPageOffset,step=100;
     const {data,error}=await C.from('hw_posts').select('*').gt('published_at',hwUnread.baselineAt)
-     .order('published_at',{ascending:false}).limit(300);
+     .order('published_at',{ascending:false}).range(offset,offset+step-1);
     if(error)throw error;rows=data||[];
+    hwUnreadPageOffset+=rows.length;
+    hwUnreadHasMore=rows.length===step;
+    // Add only the necessary ancestors so nested unread comments group under their parent post.
+    const parents=rows.filter(p=>p.parent_id).map(p=>p.id);
+    for(let i=0;i<parents.length;i+=80){
+     const {data:ancestors,error:ancestorError}=await C.rpc('hw_public_post_ancestors',{p_ids:parents.slice(i,i+80)});
+     if(ancestorError)throw ancestorError;
+     rows.push(...(ancestors||[]));
+    }
    }else return;
    hwMergePostRows(rows);
    if(state.view===view)hwPublicRenderRespectingDraft();
