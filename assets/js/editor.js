@@ -3479,6 +3479,7 @@ function hwRepairSwappedAdrianTemplate(){
 // Developer entry always opens the newest mixed timeline (local and cloud).
 // The old post-detail editing preview remains accessible through Edit Post.
 let hwDevFeedPage='home', hwDevFeedFocus='', hwDevFeedExpanded='', hwDevLastDeletedPost=null;
+let hwDevFeedShown=24;const hwDevFeedStep=24;
 const hwDevPrevRender=render;
 window.addEventListener('hw-dev-cloud-refreshed',()=>{if(state.clientMode!=='developer')return;if(['home','player-profile'].includes(hwDevFeedPage))render();else if(!hwDevFeedPage)hwDevMusicRefreshGallery();});
 function hwDevFeedEdit(ref){
@@ -4169,7 +4170,8 @@ function hwDevFeedHTML(){
   const cloud=hwDevCloudData().map(post=>({time:post.sortTime,html:()=>hwDevCloudCard(post)}));
   const mixed=[...local,...cloud].sort((a,b)=>b.time-a.time);
   return '<div class="u23-page-head"><strong>首页 · 所有人发布的帖子</strong><small>人物与玩家 · 按时间排列</small></div>'
-   +hwDevFeedUndoNotice()+(mixed.map(x=>x.html()).join('')||'<div class="u23-empty">暂无帖子</div>');
+   +hwDevFeedUndoNotice()+(mixed.slice(0,hwDevFeedShown).map(x=>x.html()).join('')||'<div class="u23-empty">暂无帖子</div>')
+   +(mixed.length>hwDevFeedShown?'<div style="padding:18px;text-align:center"><button type="button" class="smallbutton" data-hw-dev-feed="show-more">加载更多历史帖子</button></div>':'');
 }
 // Expose the finished home renderer to the legacy preview, so the retired
 // example route can never replace the timeline with an empty detail screen.
@@ -4181,13 +4183,13 @@ render=function(){
     if(!state.hwSelectedPost&&state.viewMode==='thread'){
       hwDevFeedPage='home';hwDevFeedFocus='';hwDevFeedExpanded='';
       $('postHeader').textContent='首页';
-      $('feedContent').innerHTML=hwDevFeedHTML();
+      $('feedContent').innerHTML=hwDevFeedHTML().replace(/<img\\b(?![^>]*\\bloading=)/gi,'<img loading="lazy" decoding="async"');
     }else hwDevMusicRefreshGallery();
     return;
   }
   $('postHeader').textContent=hwDevFeedPage==='home'?'首页':'帖子与评论';
   $('backArrow').innerHTML='';
-  $('feedContent').innerHTML=hwDevFeedHTML();
+  $('feedContent').innerHTML=hwDevFeedHTML().replace(/<img\\b(?![^>]*\\bloading=)/gi,'<img loading="lazy" decoding="async"');
   const first=$('xNavLinks')?.querySelector('.x-nav-link');
   if(first)first.classList.add('active');
 };
@@ -4216,6 +4218,7 @@ $('feedContent').addEventListener('click',e=>{
   e.preventDefault();e.stopImmediatePropagation();
   const action=target.dataset.hwDevFeed||target.dataset.u23;
   const key=target.dataset.key;
+  if(action==='show-more'){hwDevFeedShown+=hwDevFeedStep;render();return;}
   if(action==='back'){hwDevFeedPage=hwDevCloudReturn;hwDevFeedFocus='';render();return;}
   if(action==='cloud-profile-back'){hwDevFeedPage='home';hwDevPlayerProfileId='';render();return;}
   if(action==='cloud-profile-tab'){hwDevCloudProfileTab=target.dataset.tab||'posts';render();return;}
