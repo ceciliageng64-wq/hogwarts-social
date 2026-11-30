@@ -63,15 +63,9 @@ async function upload(file){
  let uploaded=false,committed=false,legacyAudio=false;
  try{
   status('正在上传 '+file.name+'，请勿关闭页面…');
-  let audioUrl=await window.HWImageKitMedia?.uploadMusic(getClient(),file);
-  if(!audioUrl){
-   const result=await getClient().storage.from('hw-audio').upload(path,file,{
-    contentType:'audio/mpeg',cacheControl:'3600',upsert:false
-   });
-   if(result.error)throw result.error;
-   uploaded=true;legacyAudio=true;
-   audioUrl=getClient().storage.from('hw-audio').getPublicUrl(path).data.publicUrl;
-  }
+  if(!window.HWImageKitMedia?.uploadMusic)throw Error('ImageKit 音乐上传服务未加载');
+  const audioUrl=await window.HWImageKitMedia.uploadMusic(getClient(),file);
+  if(!audioUrl)throw Error('歌曲未上传成功，已阻止保存');
   status('MP3 已上传，正在写入独立音乐库…');
   const coverUrl=cover?await H.uploadPublic(cover,'admin'):null;
   const {data,error}=await getClient().from('hw_music_library').insert({
