@@ -56,6 +56,7 @@ const panel=document.createElement('section');panel.id='hw-cloud-panel';panel.da
 <div id="hwCloudOtherAccount" hidden style="display:grid;gap:8px"><div class="hw-mini">此开发者登录会话未获得管理员权限。可退出此会话并重新使用指定的管理员邮箱登录；不会影响 user.html 的玩家账号。</div><button id="hwCloudOtherSignOut" type="button">退出当前开发者会话</button></div>
 <div id="hwCloudAuthTools" hidden><div class="hw-row"><button id="hwCloudPublish" class="hw-primary">☁ 发布当前编辑草稿</button><button id="hwCloudSignOut">退出</button></div><label class="hw-row" style="justify-content:flex-start"><input id="hwCloudAuto" type="checkbox" style="flex:none;width:auto">修改后自动同步（约 5 秒）</label>
 <a href="user.html" target="_blank" rel="noopener" style="display:inline-block;margin-top:9px;color:#1d9bf0">打开联网游客页面 ↗</a>
+<div class="hw-row" style="margin-top:8px"><button type="button" id="hwCloudGcStatus">🧹 查看文件清理状态</button><small id="hwCloudGcSummary" aria-live="polite" style="overflow-wrap:anywhere"></small></div>
 <div class="hw-inbox"><div class="hw-inbox-head"><b>📩 玩家来信</b><button id="hwCloudRefreshInbox" type="button">↻ 刷新玩家来信</button></div><div class="hw-mini">先从“最近来信”里选择一个会话，系统会自动带出玩家和人物；回复时将以该人物身份发送。</div><label for="hwCloudInbox">最近来信</label><select id="hwCloudInbox" aria-label="玩家来信列表"><option value="">加载来信中…</option></select><div id="hwCloudConversationMeta" class="hw-inbox-meta">当前未选择会话。</div><details class="hw-manual"><summary>手动新建 / 切换会话</summary><div style="display:grid;gap:7px;margin-top:8px"><label for="hwCloudVisitor">玩家</label><select id="hwCloudVisitor"><option>加载中…</option></select><label for="hwCloudCharacter">人物</label><select id="hwCloudCharacter"><option>加载中…</option></select><button id="hwCloudOpenDM">查看 / 新建会话</button></div></details><div id="hwCloudMessageList" class="hw-messages">选择用户与角色后可查看消息。</div><textarea id="hwCloudMessageBody" placeholder="以所选角色的身份发消息…"></textarea><div class="hw-row"><input id="hwCloudDMImage" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><button id="hwCloudSendDM" class="hw-primary">发送私信</button></div></div></div>
 </div>`;document.body.append(panel);
 // V29: the cloud inbox lives in the existing character DM tab, not in this floating panel.
@@ -1183,6 +1184,19 @@ $('hwCloudLoginBtn').onclick=async()=>{
  finally{b.disabled=false}
 };
 $('hwCloudPublish').onclick=publish;
+$('hwCloudGcStatus').onclick=async()=>{
+ const button=$('hwCloudGcStatus'),target=$('hwCloudGcSummary');
+ if(!admin){target.textContent='需要管理员账号';return}
+ button.disabled=true;target.textContent='正在检查后台清理记录…';
+ try{
+  const {data,error}=await u().functions.invoke('hw-media-lifecycle-gc',{body:{action:'status'}});
+  if(error||data?.error)throw Error(data?.error||H.errMsg(error));
+  const info=data?.status||{},pending=Number(info.pending||0),errors=Number(info.error||0);
+  target.textContent='已物理清理 '+Number(info.deleted||0)+' 项；等待处理 '+pending+' 项；仍被引用/受保护 '+Number(info.protected||0)+' 项；清理失败待重试 '+errors+' 项。'+(errors?'系统继续自动重试，请检查服务器日志。':'');
+ }catch(e){target.textContent='清理状态读取失败：'+H.errMsg(e)}
+ finally{button.disabled=false}
+};
+
 $('hwCloudAuto').onchange=e=>{autoEnabled=e.target.checked;if(autoEnabled){status('已开启自动同步。每次本地修改约 5 秒后自动发布。');}else{clearTimeout(autoTimer);status('自动同步已关闭。')}};
 
 
