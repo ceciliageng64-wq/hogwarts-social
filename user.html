@@ -2106,15 +2106,17 @@ async function hwFetchPublicGroup(group,remoteVersion=null){
  if(group==='profiles'){r=await hwAllPlayerProfiles();if(r.error)throw r.error;return {profiles:r.data||[]}}
  if(group==='social')return hwFetchSocialOptimized(remoteVersion);
  if(group==='settings'){
-  const [trends,cast,likes]=await Promise.all([
-   C.from('hw_site_settings').select('value').eq('key','public_trends').maybeSingle(),
-   C.from('hw_site_settings').select('value').eq('key','public_cast_ids').maybeSingle(),
-   C.from('hw_site_settings').select('value').eq('key','public_character_profile_likes').maybeSingle()
-  ]);
-  for(const x of [trends,cast,likes])if(x.error)throw x.error;
-  return {trends:Array.isArray(trends.data?.value)?trends.data.value:null,
-   castIds:Array.isArray(cast.data?.value)?cast.data.value:null,
-   characterLikes:likes.data?.value&&typeof likes.data.value==='object'&&!Array.isArray(likes.data.value)?likes.data.value:{}};
+  // One compact response replaces three REST requests for the same settings revision.
+  // The group is still fetched only when the server's version changes.
+  const {data,error}=await C.from('hw_site_settings').select('key,value')
+   .in('key',['public_trends','public_cast_ids','public_character_profile_likes']);
+  if(error)throw error;
+  const values=new Map((data||[]).map(row=>[row.key,row.value]));
+  const trends=values.get('public_trends'),cast=values.get('public_cast_ids');
+  const likes=values.get('public_character_profile_likes');
+  return {trends:Array.isArray(trends)?trends:null,
+   castIds:Array.isArray(cast)?cast:null,
+   characterLikes:likes&&typeof likes==='object'&&!Array.isArray(likes)?likes:{}};
  }
  if(group==='music'){
   r=await C.from('hw_music_library').select('id,title,artist,description,category,audio_url,cover_url,created_at').order('created_at',{ascending:false}).limit(250);
