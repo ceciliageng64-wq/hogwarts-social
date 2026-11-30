@@ -4730,31 +4730,114 @@ document.addEventListener('keydown',e=>{
  }
 },true);
 
-// V42: on the first developer load, land on the newest mixed home timeline.
-// Do not steal navigation after a real user interaction (editing stays reachable).
+// V44: preserve developer navigation and viewport across browser refreshes.
+// Session-only UI metadata: no posts, media blobs or extra Supabase queries.
+const hwDevResumeKey='hw-dev-view-resume-v44';
 let hwDevLandingInteracted=false,hwDevLandingApplied=false;
+let hwDevResumeRestoring=false,hwDevResumeTimer=0;
+function hwDevResumeRead(){
+ try{
+  const data=JSON.parse(sessionStorage.getItem(hwDevResumeKey)||'null');
+  return data&&data.version===1&&typeof data.page==='string'?data:null;
+ }catch(e){return null}
+}
+function hwDevResumeSave(){
+ if(hwDevResumeRestoring||state.clientMode!=='developer')return;
+ const viewport=$('previewZone');
+ const snapshot={
+  version:1,
+  page:state.viewMode==='profile'?'local-profile':hwDevFeedPage,
+  mode:state.viewMode,
+  profileSelected:state.profileSelected||'',
+  profileTab:state.profileTab||'posts',
+  focus:hwDevFeedFocus||'',
+  expanded:hwDevFeedExpanded||'',
+  playerId:hwDevPlayerProfileId||'',
+  playerTab:hwDevCloudProfileTab||'posts',
+  returnPage:hwDevCloudReturn||'home',
+  shown:hwDevFeedShown,
+  scrollY:Math.max(0,window.scrollY||0),
+  previewTop:Math.max(0,viewport?.scrollTop||0)
+ };
+ try{sessionStorage.setItem(hwDevResumeKey,JSON.stringify(snapshot))}catch(e){}
+}
+function hwDevResumeSchedule(){
+ if(hwDevResumeRestoring||state.clientMode!=='developer')return;
+ clearTimeout(hwDevResumeTimer);
+ hwDevResumeTimer=setTimeout(hwDevResumeSave,140);
+}
 document.addEventListener('pointerdown',e=>{
  if(e.isTrusted)hwDevLandingInteracted=true;
 },{capture:true,passive:true});
 document.addEventListener('keydown',e=>{
  if(e.isTrusted)hwDevLandingInteracted=true;
 },true);
+document.addEventListener('click',()=>setTimeout(hwDevResumeSchedule,0),true);
+document.addEventListener('change',()=>setTimeout(hwDevResumeSchedule,0),true);
+document.addEventListener('scroll',e=>{
+ if(e.target===$('previewZone')||e.target===document)hwDevResumeSchedule();
+},true);
+window.addEventListener('scroll',hwDevResumeSchedule,{passive:true});
+window.addEventListener('pagehide',()=>{clearTimeout(hwDevResumeTimer);hwDevResumeSave()});
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState==='hidden'){clearTimeout(hwDevResumeTimer);hwDevResumeSave()}
+});
+function hwDevResumeScroll(saved){
+ const viewport=$('previewZone');
+ if(viewport)viewport.scrollTop=Math.max(0,Math.min(saved.previewTop||0,viewport.scrollHeight-viewport.clientHeight));
+ window.scrollTo({top:Math.max(0,saved.scrollY||0),left:0,behavior:'instant'});
+}
 function hwDevEnsureInitialHome(){
- if(hwDevLandingApplied||hwDevLandingInteracted||state.viewMode==='profile'||state.clientMode!=='developer')return;
+ if(hwDevLandingApplied||state.clientMode!=='developer')return;
+ const saved=hwDevResumeRead();
+ if(hwDevLandingInteracted&&!saved)return;
  hwDevLandingApplied=true;
- hwDevFeedPage='home';
- hwDevFeedFocus='';
- hwDevFeedExpanded='';
- state.hwSelectedPost=null;
- state.viewMode='thread';
- syncFields();
- render();
- // A browser may restore the previous scroll position even after a fresh render.
  if('scrollRestoration' in history)history.scrollRestoration='manual';
- requestAnimationFrame(()=>{
-  if(!hwDevLandingInteracted)window.scrollTo({top:0,left:0,behavior:'instant'});
- });
- window.hwDevCloudFeed?.refresh?.().catch(err=>console.warn('开发端首页刷新失败',err));
+ if(saved){
+  hwDevResumeRestoring=true;
+  if(saved.mode==='profile'||saved.page==='local-profile'){
+   state.viewMode='profile';
+   if(saved.profileSelected&&personById(saved.profileSelected))state.profileSelected=saved.profileSelected;
+   state.profileTab=['posts','replies','media','likes'].includes(saved.profileTab)?saved.profileTab:'posts';
+   hwDevFeedPage='local-profile';
+  }else{
+   state.viewMode=saved.mode==='thread'?'thread':state.viewMode;
+   hwDevFeedPage=['home','post','player-profile',''].includes(saved.page)?saved.page:'home';
+   if(hwDevFeedPage==='post'&&!saved.focus)hwDevFeedPage='home';
+   hwDevFeedFocus=saved.focus||'';
+   hwDevFeedExpanded=saved.expanded||'';
+   hwDevPlayerProfileId=saved.playerId||'';
+   hwDevCloudProfileTab=saved.playerTab||'posts';
+   hwDevCloudReturn=saved.returnPage||'home';
+   hwDevFeedShown=Math.max(24,Math.min(240,Number(saved.shown)||24));
+  }
+  render();
+  requestAnimationFrame(()=>{
+   hwDevResumeScroll(saved);
+   requestAnimationFrame(()=>{
+    hwDevResumeScroll(saved);
+    hwDevResumeRestoring=false;
+    hwDevResumeSave();
+   });
+  });
+  // Cloud metadata may arrive after the first paint; adjust the viewport
+  // once when it does, without forcing an additional network request.
+  const adjust=()=>requestAnimationFrame(()=>hwDevResumeScroll(saved));
+  window.addEventListener('hw-dev-cloud-refreshed',adjust,{once:true});
+  setTimeout(()=>window.removeEventListener('hw-dev-cloud-refreshed',adjust),8000);
+ }else{
+  if(hwDevLandingInteracted||state.viewMode==='profile')return;
+  hwDevFeedPage='home';
+  hwDevFeedFocus='';
+  hwDevFeedExpanded='';
+  state.hwSelectedPost=null;
+  state.viewMode='thread';
+  syncFields();
+  render();
+  requestAnimationFrame(()=>window.scrollTo({top:0,left:0,behavior:'instant'}));
+  hwDevResumeSave();
+ }
+ // Existing cloud feed cache and subscription handle updates on their own.
 }
 if(document.readyState==='complete')setTimeout(hwDevEnsureInitialHome,0);
 else window.addEventListener('load',hwDevEnsureInitialHome,{once:true});
