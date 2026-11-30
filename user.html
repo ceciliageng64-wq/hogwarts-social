@@ -1031,9 +1031,9 @@ function hwImageAttrs(value,kind='post'){
  // Profile banners occupy the full column width; use display-aware 1x/2x
  // candidates. Music artwork retains the smaller existing 'cover' policy.
  const profileBanner=kind==='profile-banner';
- const sizes=kind==='avatar'?[128,256,384]:profileBanner?[320,640,1280]:kind==='cover'?[160,320,640]:[360,720,1080];
+ const sizes=kind==='avatar'?[160,320,512]:profileBanner?[320,640,1280]:kind==='cover'?[160,320,640]:[360,720,1080];
  const params=kind==='avatar'?'(max-width:600px) 48px, 80px':profileBanner?'(max-width:660px) 100vw, 600px':kind==='cover'?'(max-width:600px) 96px, 160px':'(max-width:640px) 92vw, 600px';
- const variant=w=>prefix+'tr:w-'+w+',c-at_max,q-'+(profileBanner?84:kind==='avatar'?82:78)+',f-auto/'+path;
+ const variant=w=>prefix+'tr:w-'+w+',c-at_max,q-'+(profileBanner?84:kind==='avatar'?88:78)+',f-auto/'+path;
  return 'src="'+E(variant(sizes[1]))+'" srcset="'+sizes.map(w=>E(variant(w))+' '+w+'w').join(', ')+'" sizes="'+params+'" data-hw-original="'+safe+'"';
 }
 function avatar(url,name,kind=''){const cls=kind==='big'?'avatar big':'avatar';return url?`<img class="${cls}" ${hwImageAttrs(url,'avatar')} alt="${E(name)}" loading="lazy" decoding="async" crossorigin="anonymous">`:`<span class="${cls} placeholder" aria-label="${E(name)}">${E(shortName(name))}</span>`}
