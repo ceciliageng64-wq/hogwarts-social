@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GG · 本机流量诊断</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;background:#f7f8fa;color:#18202b;margin:0;padding:22px}main{max-width:790px;margin:auto;background:white;border-radius:16px;padding:22px;box-shadow:0 3px 18px #0001}h1{font-size:22px}table{width:100%;border-collapse:collapse;margin:14px 0}th,td{padding:12px;border-bottom:1px solid #ddd;text-align:left}td:not(:first-child),th:not(:first-child){text-align:right}button,a.button{border:1px solid #b5c1d0;border-radius:9px;padding:8px 14px;background:#f5f8fa;color:#26384b;cursor:pointer;text-decoration:none}p{line-height:1.7}.small{color:#67798c;font-size:13px}</style></head><body><main>
+<h1>GG · 本机流量诊断</h1><p>这里统计当前浏览器在 GG 上可观测的资源请求。数据只保存在此浏览器，不会向云端发送。</p>
+<div id="range"></div><table><thead><tr><th>来源</th><th>资源请求</th><th>可测传输</th><th>确认命中缓存</th><th>无法测量</th></tr></thead><tbody id="rows"></tbody></table>
+<p class="small">注意：跨域资源没有开放 Resource Timing 时，浏览器不会暴露真实传输字节；这里的“无法测量”不能算作零流量，也不能算缓存命中。WebSocket、完整账单 Egress 和其他用户的访问均不包含在内。本报告不是 Supabase 或 ImageKit 的用量账单。</p>
+<button id="reload">刷新统计</button> <button id="reset">清空本机记录</button> <a class="button" href="./index.html">返回开发端</a>
+</main><script src="./assets/js/traffic-meter.js?v=gg-traffic-1"></script>
+<script>
+const names={github:'GitHub Pages',supabase:'Supabase',imagekit:'ImageKit'};
+function show(){const d=window.HWTrafficMeter.read();document.getElementById('range').textContent='开始记录：'+new Date(d.since).toLocaleString();document.getElementById('rows').innerHTML=Object.entries(names).map(([k,n])=>{const x=d.buckets[k]||{};return '<tr><td>'+n+'</td><td>'+(x.requests||0)+'</td><td>'+((x.bytes||0)/1024/1024).toFixed(2)+' MiB</td><td>'+(x.cached||0)+'</td><td>'+(x.unknown||0)+'</td></tr>'}).join('')}
+document.getElementById('reload').onclick=show;
+document.getElementById('reset').onclick=()=>{if(confirm('仅清空本浏览器的本机流量计数？')){window.HWTrafficMeter.reset();show()}};
+show();
+</script></body></html>
