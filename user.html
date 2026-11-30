@@ -1717,12 +1717,13 @@ const hwPublicGroups=['posts','characters','profiles','social','settings','music
 const hwPublicFields=['posts','characters','profiles','likes','follows','userFollows','trends','castIds','characterLikes','musicLibrary'];
 let hwPublicLoading=null,hwPublicLoadedScope='',hwPublicVersions={},hwPublicKnownGroups=new Set();
 let hwPostDeltaCursor=null,hwPostDeltaLastMode='full';
+let hwLikeDeltaCursor=null;
 
 const hwPublicScope=()=>String(state.user?.id||'guest');
 function hwPublicPack(){const result={};for(const k of hwPublicFields)result[k]=cache[k]??null;return result}
 async function hwPublicPersist(){
  if(hwPublicLoadedScope!==hwPublicScope()||hwPublicKnownGroups.size!==hwPublicGroups.length)return;
- try{await window.HWPublicSnapshot?.write(hwPublicLoadedScope,{...hwPublicVersions},hwPublicPack(),hwPostDeltaCursor)}catch(e){console.warn('本地动态保存失败',e)}
+ try{await window.HWPublicSnapshot?.write(hwPublicLoadedScope,{...hwPublicVersions},hwPublicPack(),hwPostDeltaCursor,hwLikeDeltaCursor)}catch(e){console.warn('本地动态保存失败',e)}
 }
 function hwPublicAdopt(rows){
  const changed=Object.keys(rows).some(k=>JSON.stringify(cache[k]??null)!==JSON.stringify(rows[k]??null));
@@ -1782,20 +1783,51 @@ async function hwFetchPostsIncrementally(){
  hwPostDeltaLastMode='full';
  return {posts:data||[]};
 }
-async function hwFetchPublicGroup(group){
+// Social group changes can be pure likes, follows, or a mixture.
+// Apply only confirmed pure-like deltas; other changes safely refresh the whole group.
+async function hwLikeLogHead(){
+ const {data,error}=await C.from('hw_like_change_log').select('seq').order('seq',{ascending:false}).limit(1);
+ if(error)throw error;
+ return Number(data?.[0]?.seq||0);
+}
+async function hwFetchSocialOptimized(remoteVersion=null){
+ const difference=Number(remoteVersion)-Number(hwPublicVersions.social);
+ if(hwLikeDeltaCursor!==null&&hwPublicKnownGroups.has('social')&&Number.isInteger(difference)&&difference>0&&difference<=100){
+  try{
+   const {data:events,error}=await C.from('hw_like_change_log').select('seq,post_id')
+    .gt('seq',hwLikeDeltaCursor).order('seq',{ascending:true}).limit(101);
+   if(error)throw error;
+   if(events?.length===difference&&Number(events[0].seq)<=hwLikeDeltaCursor+1){
+    const ids=[...new Set(events.map(e=>String(e.post_id)).filter(Boolean))];
+    let newest=[];
+    for(let i=0;i<ids.length;i+=50){
+     const {data,error:readError}=await C.from('hw_likes').select('post_id,user_id').in('post_id',ids.slice(i,i+50));
+     if(readError)throw readError;
+     newest.push(...(data||[]));
+    }
+    const changed=new Set(ids);
+    hwLikeDeltaCursor=Number(events.at(-1).seq);
+    return {likes:[...cache.likes.filter(row=>!changed.has(String(row.post_id))),...newest]};
+   }
+  }catch(error){console.warn('点赞增量读取失败，改用完整社交数据',error)}
+ }
+ let startingCursor=null;
+ try{startingCursor=await hwLikeLogHead()}catch(error){console.warn('点赞游标暂不可用',error)}
+ const [likes,follows,userFollows]=await Promise.all([
+  C.from('hw_likes').select('post_id,user_id').limit(10000),
+  hwAllFollowRows('hw_follows','character_id,user_id','user_id','character_id'),
+  hwAllFollowRows('hw_user_follows','follower_user_id,followed_user_id','follower_user_id','followed_user_id')
+ ]);
+ for(const row of [likes,follows,userFollows])if(row.error)throw row.error;
+ hwLikeDeltaCursor=startingCursor;
+ return {likes:likes.data||[],follows:follows.data||[],userFollows:userFollows.data||[]};
+}
+async function hwFetchPublicGroup(group,remoteVersion=null){
  let r;
  if(group==='posts')return hwFetchPostsIncrementally();
  if(group==='characters'){r=await C.from('hw_characters').select('*').order('name').limit(1000);if(r.error)throw r.error;return {characters:r.data||[]}}
  if(group==='profiles'){r=await hwAllPlayerProfiles();if(r.error)throw r.error;return {profiles:r.data||[]}}
- if(group==='social'){
-  const [likes,follows,userFollows]=await Promise.all([
-   C.from('hw_likes').select('post_id,user_id').limit(10000),
-   hwAllFollowRows('hw_follows','character_id,user_id','user_id','character_id'),
-   hwAllFollowRows('hw_user_follows','follower_user_id,followed_user_id','follower_user_id','followed_user_id')
-  ]);
-  for(const x of [likes,follows,userFollows])if(x.error)throw x.error;
-  return {likes:likes.data||[],follows:follows.data||[],userFollows:userFollows.data||[]};
- }
+ if(group==='social')return hwFetchSocialOptimized(remoteVersion);
  if(group==='settings'){
   const [trends,cast,likes]=await Promise.all([
    C.from('hw_site_settings').select('value').eq('key','public_trends').maybeSingle(),
@@ -1815,7 +1847,7 @@ async function hwFetchPublicGroup(group){
 }
 async function hwRestorePublicCache(scope){
  if(hwPublicLoadedScope===scope)return;
- hwPublicLoadedScope=scope;hwPublicVersions={};hwPublicKnownGroups=new Set();hwPostDeltaCursor=null;
+ hwPublicLoadedScope=scope;hwPublicVersions={};hwPublicKnownGroups=new Set();hwPostDeltaCursor=null;hwLikeDeltaCursor=null;
  let item=null;
  try{item=await window.HWPublicSnapshot?.read(scope)}catch(e){console.warn('本地缓存不可读',e)}
  if(scope!==hwPublicScope()||scope!==hwPublicLoadedScope)return;
@@ -1824,6 +1856,7 @@ async function hwRestorePublicCache(scope){
  if(!Array.isArray(data.posts)||!Array.isArray(data.characters)||!Array.isArray(data.profiles)||!Array.isArray(data.musicLibrary))return;
  hwPublicAdopt(data);hwPublicVersions={...versions};hwPublicKnownGroups=new Set(hwPublicGroups);
  hwPostDeltaCursor=Number.isSafeInteger(item.postDeltaCursor)&&item.postDeltaCursor>=0?item.postDeltaCursor:null;
+ hwLikeDeltaCursor=Number.isSafeInteger(item.likeDeltaCursor)&&item.likeDeltaCursor>=0?item.likeDeltaCursor:null;
  setNotice('');renderPublicTrends();
  if(!(state.editingProfile&&state.view==='profile'&&state.profileKind==='user'))renderPage();
 }
@@ -1873,7 +1906,7 @@ async function hwFetchPublic(silent,scope){
   const stale=hwPublicGroups.filter(g=>!hwPublicKnownGroups.has(g)||!remote||String(remote[g])!==String(hwPublicVersions[g]));
   if(!stale.length){setNotice('');return}
   const updates=await Promise.all(stale.map(async group=>{
-   try{return {group,rows:await hwFetchPublicGroup(group)}}catch(error){return {group,error}}
+   try{return {group,rows:await hwFetchPublicGroup(group,remote?.[group])}}catch(error){return {group,error}}
   }));
   if(scope!==hwPublicScope())return;
   let changed=false,gotAny=false,failed=false;
