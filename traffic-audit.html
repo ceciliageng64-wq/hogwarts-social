@@ -17,7 +17,7 @@
 <section class="grid" aria-label="关键指标">
  <div class="metric"><span class="muted">浏览器可测传输</span><b id="bytes">—</b><span class="small">仅浏览器可观测的资源流量</span></div>
  <div class="metric"><span class="muted">确认命中缓存</span><b id="cached">—</b><span class="small" id="cacheDesc">已由浏览器确认</span></div>
- <div class="metric"><span class="muted">Supabase API 请求</span><b id="api">—</b><span class="small">网页 fetch 记录，不含所有 WebSocket</span></div>
+ <div class="metric"><span class="muted">Supabase 资源请求</span><b id="api">—</b><span class="small">Resource Timing 观察到的请求数</span></div>
  <div class="metric"><span class="muted">无法测量的资源</span><b id="unknown">—</b><span class="small">不代表 0 流量或命中缓存</span></div>
 </section>
 <section class="section two">
@@ -25,7 +25,13 @@
  <div class="panel"><h2>Supabase 请求分类</h2><div id="categoryBars" class="bars"></div><p class="small">按本浏览器的 fetch API 请求次数分组；分组不是按真实计费字节排序。</p></div>
 </section>
 <section class="panel section">
- <h2>Supabase API 诊断</h2>
+ <h2>Supabase 接口访问明细（资源层）</h2>
+ <p class="small">此处按浏览器观察到的 Supabase 资源请求统计，能补充 fetch 诊断未捕获的请求。浏览器不提供请求方法和 HTTP 状态，因此不猜测 GET/POST，也不统计成功或失败。</p>
+ <div class="grid" style="margin-bottom:16px"><div><span class="muted small">资源层观察到的请求</span><div style="font-weight:750;font-size:23px" id="resourceApiTotal">—</div></div><div><span class="muted small">不同接口路径</span><div style="font-weight:750;font-size:23px" id="resourceRouteCount">—</div></div><div><span class="muted small">fetch 可见请求</span><div style="font-weight:750;font-size:23px" id="fetchApiTotal">—</div></div><div><span class="muted small">请求方法/状态</span><div style="font-weight:750;font-size:23px">资源层不可见</div></div></div>
+ <div class="tablewrap"><table><thead><tr><th>接口路径</th><th>类型</th><th class="number">资源请求数</th><th>浏览器发起类型</th></tr></thead><tbody id="resourceRoutes"></tbody></table></div>
+</section>
+<section class="panel section">
+ <h2>Supabase fetch API 诊断</h2>
  <div class="grid" style="margin-bottom:16px">
   <div><span class="muted small">成功/非错误请求</span><div style="font-weight:750;font-size:23px" id="apiSuccess">—</div></div>
   <div><span class="muted small">失败请求（HTTP ≥ 400 或网络错误）</span><div style="font-weight:750;font-size:23px" id="apiFailed">—</div></div>
@@ -43,7 +49,7 @@
 <section class="panel section"><h2>自动诊断与下一步</h2><div id="advice"></div></section>
 <section class="panel section">
  <h2>怎样理解这些数字？</h2>
- <p class="note"><strong>本工具不是 Supabase 官方用量账单。</strong> Supabase Egress、Log Ingestion、Log Query、ImageKit 月度带宽需以各自控制台为准。跨域服务器未开放 Timing 信息时，浏览器不能得知真实传输字节；WebSocket、Service Worker 内部活动和其他玩家设备也不一定进入本报告。</p>
+ <p class="note"><strong>本工具不是 Supabase 官方用量账单。</strong> 资源层接口统计能观察请求次数和路径，但不能读取请求方法或 HTTP 状态；fetch 层提供部分响应状态及可见 Content-Length。Supabase Egress、Log Ingestion、Log Query、ImageKit 月度带宽需以各自控制台为准。跨域服务器未开放 Timing 信息时，浏览器不能得知真实传输字节；WebSocket、Service Worker 内部活动和其他玩家设备也不一定进入本报告。</p>
  <p class="small">统计是最近一次本机记录窗口（最长约 24 小时）。刷新诊断页不会调用 Supabase API。旧版平台汇总会被继承，但新版 API 明细从部署新版脚本后才开始记录。建议先正常使用网站一段时间再观察接口排行。</p>
 </section>
 <footer class="small">GG 本机诊断 · 数据仅留在当前浏览器 · 无上传、无额外追踪请求</footer>
@@ -66,11 +72,14 @@ function show(){
  const all=Object.values(names).length;
  const total=Object.values(buckets).reduce((a,b)=>({bytes:a.bytes+(b.bytes||0),cached:a.cached+(b.cached||0),unknown:a.unknown+(b.unknown||0),requests:a.requests+(b.requests||0)}),{bytes:0,cached:0,unknown:0,requests:0});
  $('range').textContent='本机记录开始：'+new Date(data.since).toLocaleString('zh-CN')+' · 最后资源活动：'+(data.lastAt?new Date(data.lastAt).toLocaleString('zh-CN'):'尚无')+' · 最长 24 小时窗口';
- $('bytes').textContent=size(total.bytes);$('cached').textContent=fmt(total.cached);$('api').textContent=fmt(api.total);$('unknown').textContent=fmt(total.unknown);
+ $('bytes').textContent=size(total.bytes);$('cached').textContent=fmt(total.cached);$('api').textContent=fmt(api.resourceTotal||0);$('unknown').textContent=fmt(total.unknown);
+ $('resourceApiTotal').textContent=fmt(api.resourceTotal||0);$('resourceRouteCount').textContent=fmt(Object.keys(api.resourceRoutes||{}).length);$('fetchApiTotal').textContent=fmt(api.total);
  $('cacheDesc').textContent='已确认 '+fmt(total.cached)+' / '+fmt(total.requests)+' 个资源事件（不是所有跨域缓存）';
  $('apiSuccess').textContent=fmt(api.total-api.failed);$('apiFailed').textContent=fmt(api.failed);$('apiMeasured').textContent=fmt(api.measured);
  $('apiUnknown').textContent=fmt(api.unknown);
  renderTable('sources',Object.entries(names),(tr,[key,name])=>{let d=buckets[key]||{};cell(tr,name);cell(tr,fmt(d.requests),'number');cell(tr,size(d.bytes),'number');cell(tr,fmt(d.cached),'number');cell(tr,fmt(d.unknown),'number')});
+ const resourceRoutes=Object.entries(api.resourceRoutes||{}).sort((a,b)=>b[1].requests-a[1].requests).slice(0,50);
+ renderTable('resourceRoutes',resourceRoutes,(tr,[route,x])=>{cell(tr,route,'path');cell(tr,x.category);cell(tr,fmt(x.requests),'number');cell(tr,Object.entries(x.initiatorTypes||{}).map(([k,v])=>k+': '+fmt(v)).join('、')||'未知')});
  const categories=Object.entries(api.categories||{}).sort((a,b)=>b[1].requests-a[1].requests);
  renderTable('categories',categories,(tr,[key,x])=>{cell(tr,key);cell(tr,fmt(x.requests),'number');cell(tr,fmt(x.failed),'number');cell(tr,x.measured?size(x.bytes):'未知','number');cell(tr,fmt(x.unknown),'number')});
  const bars=$('categoryBars');bars.replaceChildren();
@@ -81,7 +90,9 @@ function show(){
  renderTable('routes',routes,(tr,[key,x])=>{cell(tr,key,'path');cell(tr,x.category);cell(tr,fmt(x.requests),'number');cell(tr,fmt(x.failed),'number');cell(tr,fmt(x.unknown),'number')});
  $('advice').replaceChildren();
  const c=api.categories||{};
- if(!api.total)advice('先开始采集 API 明细','资源历史汇总可能来自旧版，具体接口排行从新版部署后才统计。');
+ if(!(api.resourceTotal||0))advice('尚未采集到 Supabase 接口资源','新版资源层接口统计从部署后开始累计；请重新打开玩家端或开发端并正常浏览。');
+ if((api.resourceTotal||0)>api.total)advice('已补齐资源层接口统计','资源层观察到 '+fmt(api.resourceTotal)+' 次 Supabase 请求；fetch 层仅捕获 '+fmt(api.total)+' 次。两者是不同观测口径，不要相加。');
+ if(!api.total)advice('fetch 诊断暂无明细','浏览器可能通过其他网络封装发起请求；请以资源层接口明细为主要请求次数参考。');
  if((c['帖子全量读取']?.requests||0)>10)advice('优先检查全量帖子','记录到 '+fmt(c['帖子全量读取'].requests)+' 次疑似大批量帖子 GET。区分开发端首次加载、手动同步和缓存失效重试。');
  if((c['网站设置']?.requests||0)>100)advice('检查重复设置读取','已记录 '+fmt(c['网站设置'].requests)+' 次网站设置请求。新客户端应合并读取；若仍很高，检查是否有旧页面同时打开。');
  if((c['人物与玩家资料']?.requests||0)>100)advice('检查目录同步','人物及玩家资料请求较多，可对照浏览行为核查是否重复同步全表。');
