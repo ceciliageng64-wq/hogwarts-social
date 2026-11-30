@@ -4665,7 +4665,7 @@ function hwDevRenderCharacterProfile(){
  hwDevFeedPage='local-profile';
  hwCharNotice.shown=false;
  renderShell();
- $('feedContent').innerHTML=pvProfileHTML().replace(/<img\\b(?![^>]*\\bloading=)/gi,'<img loading="lazy" decoding="async"');
+ $('feedContent').innerHTML=pvProfileHTML().replace(/<img\b(?![^>]*\bloading=)/gi,'<img loading="lazy" decoding="async"');
  $('postHeader').textContent=pvOwner()?.name||'个人主页';
  $('backArrow').innerHTML=icon('back','backicon');
  pvFillControls();
