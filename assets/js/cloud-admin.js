@@ -217,13 +217,9 @@ $('hwMusicPublish').onclick=async()=>{
  const filePath='admin/'+H.user.id+'/'+crypto.randomUUID()+'.mp3';let uploaded=false,published=false,legacyAudio=false;
  try{
   hwMusicStatus('正在上传 MP3，请勿关闭页面…');
-  let audioUrl=await window.HWImageKitMedia?.uploadMusic(u(),mp3);
-  if(!audioUrl){
-   const uploadedResult=await u().storage.from('hw-audio').upload(filePath,mp3,{contentType:'audio/mpeg',upsert:false,cacheControl:'3600'});
-   if(uploadedResult.error)throw uploadedResult.error;
-   uploaded=true;legacyAudio=true;
-   audioUrl=u().storage.from('hw-audio').getPublicUrl(filePath).data.publicUrl;
-  }
+  if(!window.HWImageKitMedia?.uploadMusic)throw Error('ImageKit 音乐上传服务未加载');
+  const audioUrl=await window.HWImageKitMedia.uploadMusic(u(),mp3);
+  if(!audioUrl)throw Error('歌曲未上传完成');
   hwMusicStatus('音频上传完成，正在发布歌曲帖…');
   const coverUrl=cover?await H.uploadPublic(cover,'admin'):null;
   const {error}=await u().from('hw_posts').insert({
@@ -520,17 +516,10 @@ window.hwDevCloudFeed={
   try{
    if(coverFile)updates.image_url=await H.uploadPublic(coverFile,'admin');
    if(audioFile){
-    const imageKitAudio=await window.HWImageKitMedia?.uploadMusic(u(),audioFile);
-    if(imageKitAudio){
-     updates.audio_url=imageKitAudio;
-    }else{
-     uploadedAudioPath='admin/'+H.user.id+'/'+crypto.randomUUID()+'.mp3';
-     const audio=await u().storage.from('hw-audio').upload(uploadedAudioPath,audioFile,{
-       cacheControl:'3600',upsert:false,contentType:'audio/mpeg'
-     });
-     if(audio.error)throw audio.error;
-     updates.audio_url=u().storage.from('hw-audio').getPublicUrl(uploadedAudioPath).data.publicUrl;
-    }
+    if(!window.HWImageKitMedia?.uploadMusic)throw Error('ImageKit 音乐上传服务未加载');
+    const imageKitAudio=await window.HWImageKitMedia.uploadMusic(u(),audioFile);
+    if(!imageKitAudio)throw Error('歌曲未上传完成');
+    updates.audio_url=imageKitAudio;
    }
    const {data,error}=await u().from('hw_posts').update(updates)
     .eq('id',id).eq('author_kind','character').is('parent_id',null)
