@@ -2646,21 +2646,26 @@ function subscribe(){if(!C)return;
  if(personalChannel)C.removeChannel(personalChannel);
  if(state.user)personalChannel=C.channel('hw-personal-'+state.user.id).on('postgres_changes',{event:'*',schema:'public',table:'hw_mentions'},()=>hwLoadMentions(true)).subscribe();}
 // Avoid cloud reads on background tabs and coalesce short interaction bursts.
-let hwPublicRealtimeDirty=false,hwRealtimeBurstStarted=0;
+let hwPublicRealtimeDirty=false,hwRealtimeBurstStarted=0,hwRealtimeDueAt=0;
 function scheduleRefresh(group='posts'){
+ if(document.hidden){
+  clearTimeout(refreshTimer);hwPublicRealtimeDirty=true;
+  hwRealtimeBurstStarted=0;hwRealtimeDueAt=0;return;
+ }
+ const now=Date.now();
+ if(!hwRealtimeBurstStarted)hwRealtimeBurstStarted=now;
+ // One pending cloud read for the whole burst. A later low-priority like
+ // notification must never postpone an already queued post/comment update.
+ const delay=group==='social'?3200:850;
+ const deadline=Math.min(now+delay,hwRealtimeBurstStarted+5000);
+ hwRealtimeDueAt=hwRealtimeDueAt?Math.min(hwRealtimeDueAt,deadline):deadline;
  clearTimeout(refreshTimer);
- if(document.hidden){hwPublicRealtimeDirty=true;hwRealtimeBurstStarted=0;return}
- if(!hwRealtimeBurstStarted)hwRealtimeBurstStarted=Date.now();
- // Likes and follows are high-frequency; comments stay nearly immediate.
- // Even sustained activity flushes within five seconds instead of postponing forever.
- const targetDelay=group==='social'?3200:850;
- const remaining=Math.max(100,5000-(Date.now()-hwRealtimeBurstStarted));
  refreshTimer=setTimeout(()=>{
-  hwRealtimeBurstStarted=0;
+  hwRealtimeBurstStarted=0;hwRealtimeDueAt=0;
   if(document.hidden){hwPublicRealtimeDirty=true;return}
   hwPublicRealtimeDirty=false;
   loadPublic(true).catch(error=>console.warn('公开动态同步失败',error));
- },Math.min(targetDelay,remaining));
+ },Math.max(0,hwRealtimeDueAt-now));
 }
 // A hidden tab eventually pauses public Realtime fan-out entirely.
 // Short app-switches do not cause expensive reconnect churn.
