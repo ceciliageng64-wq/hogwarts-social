@@ -1318,7 +1318,7 @@ function renderProfile(){
  <div class="profile-follow-data"><span><strong ${kind==='user'?'id="hw-player-following-number"':''}>${E(following||'0')}</strong> 正在关注</span><span><strong ${kind==='user'?'id="hw-player-followers-number"':''}>${E(followersLabel||'0')}</strong> 关注者</span></div></div>
  ${state.editingProfile&&isMe?renderProfileEdit():''}
  <div class="profile-tabs" role="tablist" aria-label="个人主页分类">${Object.entries(title).map(([key,text])=>`<button role="tab" aria-selected="${tab===key}" data-action="profile-tab" data-tab="${key}" class="${tab===key?'active':''}">${text}</button>`).join('')}</div>
- ${isMe&&tab==='posts'?feedComposer():''}${selected.length?selected.map(post=>kind==='character'&&tab==='likes'?characterLikeCard(post):postCard(post)).join(''):`<div class="profile-tabs-empty"><strong>${title[tab]||'帖子'}</strong>${emptyText}</div>`}</div>`;
+ ${isMe&&tab==='posts'?feedComposer():''}${selected.length?selected.map(post=>kind==='character'&&tab==='likes'?characterLikeCard(post):postCard(post)).join(''):`<div class="profile-tabs-empty"><strong>${title[tab]||'帖子'}</strong>${emptyText}</div>`}${hwProfilePaging.get([kind,id,tab].join(':'))?.hasMore?'<div style="padding:15px;text-align:center"><button class="small-outline" data-action="profile-more">加载更多历史动态</button></div>':''}</div>`;
 }
 function renderProfileEdit(){
  const p=state.myProfile||{};
@@ -1788,33 +1788,47 @@ async function hwEnsureThread(postId){
   void hwPublicPersist();
  }catch(error){console.warn('按需读取帖子评论失败',error);if(state.view==='post'&&state.postId===id)toast('评论读取暂不可用，请稍后重试');}
 }
-async function hwEnsureProfilePosts(kind,id,tab='posts'){
+const hwProfilePaging=new Map(),hwProfileLoading=new Set();
+async function hwEnsureProfilePosts(kind,id,tab='posts',more=false){
  if(!C||!id)return;
  const key=[kind,id,tab].join(':');
- if(hwLoadedProfileTabs.has(key))return;
+ const stateForPage=hwProfilePaging.get(key);
+ if(hwProfileLoading.has(key)||(!more&&hwLoadedProfileTabs.has(key))||(more&&!stateForPage?.hasMore))return;
+ if(tab==='likes'&&kind==='character'){
+  hwLoadedProfileTabs.add(key);hwProfilePaging.set(key,{offset:0,hasMore:false});return;
+ }
+ hwProfileLoading.add(key);
  try{
-  let query=C.from('hw_posts').select('*');
-  if(kind==='character')query=query.eq('author_kind','character').eq('character_id',id);
-  else query=query.eq('author_kind','user').eq('user_id',id);
-  if(tab==='posts')query=query.is('parent_id',null);
-  if(tab==='replies')query=query.not('parent_id','is',null);
-  if(tab==='media')query=query.is('parent_id',null).or('image_url.not.is.null,audio_url.not.is.null');
-  if(tab==='likes'&&kind==='character'){hwLoadedProfileTabs.add(key);return;}
+  const offset=more?(stateForPage?.offset||0):0,step=30;
+  let rows=[],received=0;
   if(tab==='likes'){
-   // Likes use their own relation, never load the entire public post history.
-   const {data:liked,error:likedError}=await C.from('hw_likes').select('post_id').eq('user_id',id).limit(200);
+   const {data:liked,error:likedError}=await C.from('hw_likes').select('post_id')
+    .eq('user_id',id).order('created_at',{ascending:false}).range(offset,offset+step-1);
    if(likedError)throw likedError;
    const ids=(liked||[]).map(x=>x.post_id);
-   if(!ids.length){hwLoadedProfileTabs.add(key);return}
-   query=C.from('hw_posts').select('*').in('id',ids);
+   received=ids.length;
+   if(ids.length){
+    const {data,error}=await C.from('hw_posts').select('*').in('id',ids);
+    if(error)throw error;rows=data||[];
+   }
+  }else{
+   let query=C.from('hw_posts').select('*');
+   if(kind==='character')query=query.eq('author_kind','character').eq('character_id',id);
+   else query=query.eq('author_kind','user').eq('user_id',id);
+   if(tab==='posts')query=query.is('parent_id',null);
+   if(tab==='replies')query=query.not('parent_id','is',null);
+   if(tab==='media')query=query.is('parent_id',null).or('image_url.not.is.null,audio_url.not.is.null');
+   const {data,error}=await query.order('story_at',{ascending:false}).order('created_at',{ascending:false})
+    .range(offset,offset+step-1);
+   if(error)throw error;rows=data||[];received=rows.length;
   }
-  const {data,error}=await query.order('story_at',{ascending:false}).limit(150);
-  if(error)throw error;
-  hwMergePostRows(data||[]);
+  hwMergePostRows(rows);
   hwLoadedProfileTabs.add(key);
+  hwProfilePaging.set(key,{offset:offset+received,hasMore:received===step});
   if(state.view==='profile'&&state.profileKind===kind&&state.profileId===id&&state.profileTab===tab)hwPublicRenderRespectingDraft();
   void hwPublicPersist();
- }catch(error){console.warn('按需读取人物主页失败',error)}
+ }catch(error){console.warn('按页读取人物主页失败',error)}
+ finally{hwProfileLoading.delete(key)}
 }
 async function hwEnsureAuxPosts(view){
  if(!C||!state.user||hwPostsAuxLoading)return;
@@ -1973,7 +1987,7 @@ async function hwFetchPublicGroup(group,remoteVersion=null){
 }
 async function hwRestorePublicCache(scope){
  if(hwPublicLoadedScope===scope)return;
- hwPublicLoadedScope=scope;hwPublicVersions={};hwPublicKnownGroups=new Set();hwPostDeltaCursor=null;hwLikeDeltaCursor=null;hwRootOffset=0;hwRootHasMore=false;hwRootSnapshotReady=false;hwLoadedThreads.clear();hwLoadedProfileTabs.clear();
+ hwPublicLoadedScope=scope;hwPublicVersions={};hwPublicKnownGroups=new Set();hwPostDeltaCursor=null;hwLikeDeltaCursor=null;hwRootOffset=0;hwRootHasMore=false;hwRootSnapshotReady=false;hwLoadedThreads.clear();hwLoadedProfileTabs.clear();hwProfilePaging.clear();
  let item=null;
  try{item=await window.HWPublicSnapshot?.read(scope)}catch(e){console.warn('本地缓存不可读',e)}
  if(scope!==hwPublicScope()||scope!==hwPublicLoadedScope)return;
@@ -2406,7 +2420,7 @@ async function deleteMyAccount(){
 async function handleAction(action,el){const id=el.dataset.id;
  if(action==='start-dm'||action.startsWith('dm-'))return;
  switch(action){case 'feed-more':hwFeedShowMore();break;case 'mention-choose':hwMentionChoose(el.dataset.kind,id);break;case 'mention-open':await hwOpenMention(id);break;case 'unread-open':hwOpenUnread(id);break;case 'ambient-open':hwAmbientMarkRead(el.dataset.ambientKey);hwUnreadReturn=true;navigate('post',{id});break;case 'login':showAuth();break;case 'sign-out':await H.signOut();toast('已退出');break;case 'delete-account':await deleteMyAccount();break;case 'post':navigate('post',{id});break;case 'music-play':hwMusicPlayPost(id);break;case 'profile':if(el.dataset.kind==='character'&&/^legacy_commenter_/i.test(String(id)))break;navigate('profile',{id,kind:el.dataset.kind});break;case 'like':await toggleLike(id);break;case 'bookmark':await toggleBookmark(id);break;case 'follow':await toggleFollow(id);break;case 'follow-user':await togglePlayerFollow(id);break;case 'reply':if(!needAuth())return;navigate('post',{id,replyTo:id});break;case 'repost':await repost(id);break;case 'delete':await deletePost(id);break;case 'submit-post':await submitPost(el.dataset.parent||'');break;
- case 'toggle-dm-contacts':state.showAllDMContacts=!state.showAllDMContacts;renderPage();break;case 'toggle-contacts':state.showAllContacts=!state.showAllContacts;renderContactsPanel();break;case 'profile-tab':state.profileTab=el.dataset.tab||'posts';renderPage();void hwEnsureProfilePosts(state.profileKind,state.profileId,state.profileTab);break;case 'edit-me':if(!needAuth())return;navigate('me');state.editingProfile=true;renderPage();break;case 'edit-profile':if(!needAuth())return;state.editingProfile=true;renderPage();break;case 'cancel-profile':state.editingProfile=false;renderPage();break;case 'upload-avatar':$('user-avatar-file').click();break;case 'upload-cover':$('user-cover-file').click();break;
+ case 'toggle-dm-contacts':state.showAllDMContacts=!state.showAllDMContacts;renderPage();break;case 'toggle-contacts':state.showAllContacts=!state.showAllContacts;renderContactsPanel();break;case 'profile-tab':state.profileTab=el.dataset.tab||'posts';renderPage();void hwEnsureProfilePosts(state.profileKind,state.profileId,state.profileTab);break;case 'profile-more':await hwEnsureProfilePosts(state.profileKind,state.profileId,state.profileTab,true);break;case 'edit-me':if(!needAuth())return;navigate('me');state.editingProfile=true;renderPage();break;case 'edit-profile':if(!needAuth())return;state.editingProfile=true;renderPage();break;case 'cancel-profile':state.editingProfile=false;renderPage();break;case 'upload-avatar':$('user-avatar-file').click();break;case 'upload-cover':$('user-cover-file').click();break;
  case 'start-dm':await startConversation(id);break;case 'dm-delete-conversation':await deleteConversation(id);break;case 'dm-select':state.dmConversationId=id;hwClientDmMarkRead(id);renderPage();break;case 'dm-send':await sendMessage();break;case 'dm-recall':await recallMessage(id);break;
  default:break;
  }}
