@@ -1204,15 +1204,37 @@ function hwMusicLibraryPost(item){
 // Render one feed batch at a time to avoid loading hundreds of offscreen photos.
 const hwFeedPaging={shown:12,step:12,observer:null};
 function hwFeedPosts(){return cache.posts.filter(x=>!x.parent_id&&visibleLocalePost(x)&&isPublicCastPost(x)&&hwStoryStamp(x)<=hwWorldNow()+1000).sort(hwStorySort)}
-function hwFeedShowMore(){
- const marker=$('hw-feed-more');if(!marker||state.view!=='feed')return;
- const tops=hwFeedPosts(),start=hwFeedPaging.shown,end=Math.min(tops.length,start+hwFeedPaging.step);
- if(end<=start){hwFeedPaging.observer?.unobserve(marker);marker.remove();return;}
- marker.insertAdjacentHTML('beforebegin',tops.slice(start,end).map(x=>postCard(x)).join(''));
- hwFeedPaging.shown=end;
- if(end>=tops.length){hwFeedPaging.observer?.unobserve(marker);marker.remove();}
- hwMusicSyncCardButtons();
- requestAnimationFrame(hwUnreadWatch);
+let hwFeedPageBusy=false;
+async function hwFeedShowMore(){
+ const marker=$('hw-feed-more');
+ if(!marker||state.view!=='feed'||hwFeedPageBusy)return;
+ hwFeedPageBusy=true;
+ try{
+  const start=hwFeedPaging.shown;
+  let tops=hwFeedPosts();
+  let passes=0;
+  while(tops.length<start+hwFeedPaging.step&&hwRootHasMore&&passes++<8){
+   await hwLoadMoreRootRows();
+   tops=hwFeedPosts();
+  }
+  if(state.view!=='feed')return;
+  const current=$('hw-feed-more');
+  if(!current)return;
+  const end=Math.min(tops.length,start+hwFeedPaging.step);
+  if(end>start){
+   current.insertAdjacentHTML('beforebegin',tops.slice(start,end).map(x=>postCard(x)).join(''));
+   hwFeedPaging.shown=end;
+  }
+  if(!hwRootHasMore&&end>=tops.length){
+   hwFeedPaging.observer?.unobserve(current);current.remove();
+  }
+  hwMusicSyncCardButtons();
+  requestAnimationFrame(hwUnreadWatch);
+ }catch(error){
+  console.warn('加载下一批动态失败',error);
+  const marker=$('hw-feed-more');
+  if(marker)marker.innerHTML='<button class="small-outline" type="button" data-action="feed-more">重试加载更多</button>';
+ }finally{hwFeedPageBusy=false}
 }
 function hwFeedAttach(){
  hwFeedPaging.observer?.disconnect();hwFeedPaging.observer=null;
@@ -1226,7 +1248,7 @@ function hwFeedAttach(){
  },{rootMargin:'650px 0px'});
  hwFeedPaging.observer.observe(marker);
 }
-function renderFeed(){const tops=hwFeedPosts();const visible=tops.slice(0,hwFeedPaging.shown);return `<div>${state.user?feedComposer():`<div class="composer" style="align-items:center;justify-content:space-between"><span class="muted">游客可以浏览时间线，登录后发帖与互动。</span><button class="primary" data-action="login">登录</button></div>`}${tops.length?visible.map(x=>postCard(x)).join(''):`<div class="empty"><strong>霍格沃茨还没有公开动态</strong>校园动态尚未发布，请稍后再来看看。</div>`}${tops.length>visible.length?'<div id="hw-feed-more" style="min-height:1px" aria-label="继续加载动态"></div>':''}</div>`;}
+function renderFeed(){const tops=hwFeedPosts();const visible=tops.slice(0,hwFeedPaging.shown);return `<div>${state.user?feedComposer():`<div class="composer" style="align-items:center;justify-content:space-between"><span class="muted">游客可以浏览时间线，登录后发帖与互动。</span><button class="primary" data-action="login">登录</button></div>`}${tops.length?visible.map(x=>postCard(x)).join(''):`<div class="empty"><strong>霍格沃茨还没有公开动态</strong>校园动态尚未发布，请稍后再来看看。</div>`}${(tops.length>visible.length||hwRootHasMore)?'<div id="hw-feed-more" style="min-height:1px" aria-label="继续加载动态"></div>':''}</div>`;}
 function tree(parent,depth=0,seen=new Set()){if(depth>16)return '';return repliesTo(parent).map(r=>{if(seen.has(r.id))return '';const ns=new Set(seen);ns.add(r.id);return `<div class="threadline" style="margin-left:${Math.min(depth,4)*8+8}px">${postCard(r,{depth})}${tree(r.id,depth+1,ns)}</div>`}).join('')}
 function renderDetail(){const p=postById(state.postId);if(!p)return `<div class="empty">这条帖子尚不存在或已被删除。</div>`;return `${postCard(p)}${state.user?feedComposer(state.replyTo||p.id):`<div class="composer"><span class="muted">登录后可以参与楼中楼回复。</span><button class="primary" data-action="login">登录</button></div>`}${tree(p.id)}`;}
 
@@ -2073,6 +2095,10 @@ function navigate(view,opts={}){
  if(view==='me'){if(!needAuth())return;state.view='profile';state.profileKind='user';state.profileId=state.user.id;state.profileTab='posts';state.editingProfile=false;}
  const hash=state.view==='post'?'post:'+state.postId:state.view==='profile'?'profile:'+state.profileKind+':'+state.profileId:state.view;
  history.replaceState(null,'','#'+encodeURIComponent(hash));renderPage();
+ if(state.view==='post')void hwEnsureThread(state.postId);
+ if(state.view==='profile')void hwEnsureProfilePosts(state.profileKind,state.profileId,state.profileTab||'posts');
+ if(state.view==='bookmarks'||state.view==='unread')void hwEnsureAuxPosts(state.view);
+
  if(view==='feed'&&opts.restoreFeedPosition&&feedReturnPosition){
   const saved=feedReturnPosition;feedReturnPosition=null;
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
@@ -2379,7 +2405,7 @@ async function deleteMyAccount(){
 async function handleAction(action,el){const id=el.dataset.id;
  if(action==='start-dm'||action.startsWith('dm-'))return;
  switch(action){case 'feed-more':hwFeedShowMore();break;case 'mention-choose':hwMentionChoose(el.dataset.kind,id);break;case 'mention-open':await hwOpenMention(id);break;case 'unread-open':hwOpenUnread(id);break;case 'ambient-open':hwAmbientMarkRead(el.dataset.ambientKey);hwUnreadReturn=true;navigate('post',{id});break;case 'login':showAuth();break;case 'sign-out':await H.signOut();toast('已退出');break;case 'delete-account':await deleteMyAccount();break;case 'post':navigate('post',{id});break;case 'music-play':hwMusicPlayPost(id);break;case 'profile':if(el.dataset.kind==='character'&&/^legacy_commenter_/i.test(String(id)))break;navigate('profile',{id,kind:el.dataset.kind});break;case 'like':await toggleLike(id);break;case 'bookmark':await toggleBookmark(id);break;case 'follow':await toggleFollow(id);break;case 'follow-user':await togglePlayerFollow(id);break;case 'reply':if(!needAuth())return;navigate('post',{id,replyTo:id});break;case 'repost':await repost(id);break;case 'delete':await deletePost(id);break;case 'submit-post':await submitPost(el.dataset.parent||'');break;
- case 'toggle-dm-contacts':state.showAllDMContacts=!state.showAllDMContacts;renderPage();break;case 'toggle-contacts':state.showAllContacts=!state.showAllContacts;renderContactsPanel();break;case 'profile-tab':state.profileTab=el.dataset.tab||'posts';renderPage();break;case 'edit-me':if(!needAuth())return;navigate('me');state.editingProfile=true;renderPage();break;case 'edit-profile':if(!needAuth())return;state.editingProfile=true;renderPage();break;case 'cancel-profile':state.editingProfile=false;renderPage();break;case 'upload-avatar':$('user-avatar-file').click();break;case 'upload-cover':$('user-cover-file').click();break;
+ case 'toggle-dm-contacts':state.showAllDMContacts=!state.showAllDMContacts;renderPage();break;case 'toggle-contacts':state.showAllContacts=!state.showAllContacts;renderContactsPanel();break;case 'profile-tab':state.profileTab=el.dataset.tab||'posts';renderPage();void hwEnsureProfilePosts(state.profileKind,state.profileId,state.profileTab);break;case 'edit-me':if(!needAuth())return;navigate('me');state.editingProfile=true;renderPage();break;case 'edit-profile':if(!needAuth())return;state.editingProfile=true;renderPage();break;case 'cancel-profile':state.editingProfile=false;renderPage();break;case 'upload-avatar':$('user-avatar-file').click();break;case 'upload-cover':$('user-cover-file').click();break;
  case 'start-dm':await startConversation(id);break;case 'dm-delete-conversation':await deleteConversation(id);break;case 'dm-select':state.dmConversationId=id;hwClientDmMarkRead(id);renderPage();break;case 'dm-send':await sendMessage();break;case 'dm-recall':await recallMessage(id);break;
  default:break;
  }}
@@ -2609,7 +2635,11 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
   navigator.serviceWorker.register('./hw-media-sw.js?v=imagekit-read-cutover-20261130',{updateViaCache:'none'}).catch(error=>console.warn('图片本地缓存不可用，使用浏览器默认缓存',error));
  },{once:true});
 }
-restoreHash();renderPage();loadPublic();
+restoreHash();renderPage();loadPublic().then(()=>{
+ if(state.view==='post')return hwEnsureThread(state.postId);
+ if(state.view==='profile')return hwEnsureProfilePosts(state.profileKind,state.profileId,state.profileTab||'posts');
+ if(state.view==='bookmarks'||state.view==='unread')return hwEnsureAuxPosts(state.view);
+}).catch(console.warn);
 })();
 
 </script>
