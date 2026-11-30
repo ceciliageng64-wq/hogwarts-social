@@ -30,12 +30,12 @@
    }catch{resolve(null)}
   });
  }
- async function write(scope,versions,payload,postDeltaCursor=null,likeDeltaCursor=null,rootOffset=null,rootHasMore=null){
+ async function write(scope,versions,payload,postDeltaCursor=null,likeDeltaCursor=null,rootOffset=null,rootHasMore=null,rootCursor=null){
   const connection=await db();if(!connection)return false;
   return new Promise(resolve=>{
    try{
     const tx=connection.transaction(STORE,'readwrite');
-    tx.objectStore(STORE).put({format:1,versions,payload,postDeltaCursor:Number.isSafeInteger(postDeltaCursor)?postDeltaCursor:null,likeDeltaCursor:Number.isSafeInteger(likeDeltaCursor)?likeDeltaCursor:null,rootOffset:Number.isSafeInteger(rootOffset)?rootOffset:null,rootHasMore:typeof rootHasMore==='boolean'?rootHasMore:null,savedAt:Date.now()},scope);
+    tx.objectStore(STORE).put({format:1,versions,payload,postDeltaCursor:Number.isSafeInteger(postDeltaCursor)?postDeltaCursor:null,likeDeltaCursor:Number.isSafeInteger(likeDeltaCursor)?likeDeltaCursor:null,rootOffset:Number.isSafeInteger(rootOffset)?rootOffset:null,rootHasMore:typeof rootHasMore==='boolean'?rootHasMore:null,rootCursor:rootCursor?.story_at&&rootCursor?.created_at&&rootCursor?.id?rootCursor:null,savedAt:Date.now()},scope);
     tx.oncomplete=()=>resolve(true);
     tx.onerror=()=>resolve(false);
     tx.onabort=()=>resolve(false);
