@@ -2158,10 +2158,23 @@ async function setAuthState(user){state.user=user||null;state.loggedIn=!!user;st
  await loadPublic();await hwUnreadInitialize();await hwLoadMentions();renderPage();}
 function subscribe(){if(!C)return;
  if(publicChannel)C.removeChannel(publicChannel);
- publicChannel=C.channel('hw-public-v27').on('postgres_changes',{event:'*',schema:'public',table:'hw_posts'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_characters'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_profiles'},hwRefreshPublicDirectory).on('postgres_changes',{event:'*',schema:'public',table:'hw_likes'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_follows'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_user_follows'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_site_settings',filter:'key=eq.public_trends'},refreshPublicTrends).on('postgres_changes',{event:'*',schema:'public',table:'hw_site_settings',filter:'key=eq.public_cast_ids'},scheduleRefresh).subscribe();
+ // All public events are coalesced. Revision checks decide what actually changed.
+ publicChannel=C.channel('hw-public-v27').on('postgres_changes',{event:'*',schema:'public',table:'hw_posts'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_characters'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_profiles'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_likes'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_follows'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_user_follows'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_site_settings',filter:'key=eq.public_trends'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'hw_site_settings',filter:'key=eq.public_cast_ids'},scheduleRefresh).subscribe();
  if(personalChannel)C.removeChannel(personalChannel);
  if(state.user)personalChannel=C.channel('hw-personal-'+state.user.id).on('postgres_changes',{event:'*',schema:'public',table:'hw_mentions'},()=>hwLoadMentions(true)).subscribe();}
-function scheduleRefresh(){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>loadPublic(true),500)}
+// Avoid cloud reads on background tabs and coalesce short interaction bursts.
+let hwPublicRealtimeDirty=false;
+function scheduleRefresh(){
+ clearTimeout(refreshTimer);
+ if(document.hidden){hwPublicRealtimeDirty=true;return}
+ refreshTimer=setTimeout(()=>{
+  hwPublicRealtimeDirty=false;
+  loadPublic(true).catch(error=>console.warn('公开动态同步失败',error));
+ },1600);
+}
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&hwPublicRealtimeDirty)scheduleRefresh();
+});
 
 let hwFollowsRefreshing=false;
 async function hwRefreshFollowRelations(sharedVersions=null){
@@ -2213,7 +2226,7 @@ async function refreshPublicTrends(sharedVersions=null){
 // One revision check per visible refresh instead of three independent polls.
 let hwLastAttentionCheckAt=0,hwAttentionRefreshBusy=false;
 async function hwRefreshOnAttention(){
- if(!C||document.hidden||hwAttentionRefreshBusy||hwPublicLoading)return;
+ if(!C||document.hidden||hwAttentionRefreshBusy||hwPublicLoading||hwPublicRealtimeDirty)return;
  const now=Date.now();
  if(now-hwLastAttentionCheckAt<30000)return;
  hwLastAttentionCheckAt=now;hwAttentionRefreshBusy=true;
