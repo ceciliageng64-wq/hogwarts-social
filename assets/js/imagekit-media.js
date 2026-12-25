@@ -13,6 +13,8 @@
   form.set('role',role);form.set('purpose',purpose);
   const {data,error}=await client.functions.invoke(FUNCTION,{body:form});
   if(error){
+   const networkFailure=error.name==='FunctionsFetchError'||/failed to send a request to the edge function/i.test(String(error.message||''));
+   if(networkFailure)throw Error('无法连接到 Supabase 图片上传函数（可能是网络中断或跨域预检失败）。文件未上传，也未写入媒体地址。请刷新后重试；若仍失败，请反馈发生时间。');
    let status=Number(error.context?.status||0),code='';
    try{code=String((await error.context?.clone?.().json())?.error||'')}catch{}
    // Fail closed; a disabled backend must never fall back to retired Storage buckets.
